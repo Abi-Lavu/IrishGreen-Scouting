@@ -17,7 +17,7 @@ public class AutoWinnerScreenView {
 
     public final View root;
 
-    public AutoWinnerScreenView(Context context, ViewGroup container, String clockText, int teamNumber,
+    public AutoWinnerScreenView(Context context, ViewGroup container, String clockText, String teamLabel,
                                  String positionLabel, OnPickWinner onPickWinner) {
         root = LayoutInflater.from(context).inflate(R.layout.stage_auto_winner, container, false);
 
@@ -31,7 +31,7 @@ public class AutoWinnerScreenView {
         bg.setCornerRadius(8 * context.getResources().getDisplayMetrics().density);
         positionBadge.setBackground(bg);
 
-        ((TextView) root.findViewById(R.id.tv_team_number)).setText(String.valueOf(teamNumber));
+        ((TextView) root.findViewById(R.id.tv_team_number)).setText(teamLabel);
         ((TextView) root.findViewById(R.id.tv_clock)).setText(clockText);
 
         root.findViewById(R.id.btn_red).setOnClickListener(v -> onPickWinner.pick(Alliance.RED));

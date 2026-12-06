@@ -72,7 +72,7 @@ public class SummaryStageView {
 
     private boolean suppressTextEvents = false;
 
-    public SummaryStageView(Context context, ViewGroup container, int teamNumber, int matchId,
+    public SummaryStageView(Context context, ViewGroup container, String teamLabel, int matchId,
                              String positionLabel, Fields fields, Callbacks callbacks) {
         this.context = context;
         this.callbacks = callbacks;
@@ -84,7 +84,7 @@ public class SummaryStageView {
 
         root.findViewById(R.id.banner).setBackgroundColor(allianceColor);
         ((TextView) root.findViewById(R.id.tv_position_label)).setText(positionLabel.toUpperCase());
-        ((TextView) root.findViewById(R.id.tv_team_banner)).setText("Team " + teamNumber);
+        ((TextView) root.findViewById(R.id.tv_team_banner)).setText(teamLabel);
         ((TextView) root.findViewById(R.id.tv_quals_badge)).setText("QUALS " + matchId);
 
         rowDriverSkill = root.findViewById(R.id.row_driver_skill);

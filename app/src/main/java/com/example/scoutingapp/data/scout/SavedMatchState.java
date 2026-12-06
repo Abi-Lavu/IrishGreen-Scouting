@@ -13,7 +13,8 @@ import java.util.Map;
 public class SavedMatchState {
     public String competition;
     public int matchId;
-    public int teamNumber;
+    /** Team enum name, e.g. "GREEN". Drafts without it (old REBUILT format) are discarded. */
+    public String teamName;
     public String positionLabel;
     public String scouterName;
 
@@ -41,14 +42,14 @@ public class SavedMatchState {
         // no-arg constructor for Gson-style deserialization
     }
 
-    public SavedMatchState(String competition, int matchId, int teamNumber, String positionLabel,
+    public SavedMatchState(String competition, int matchId, String teamName, String positionLabel,
                             String scouterName, int elapsedSec, long exitEpochMs, boolean clockWasRunning,
                             String stageName, String autoWinnerName, List<Integer> activeShifts,
                             Map<String, Long> timeTotals, Map<String, Integer> timeCounts,
                             Map<String, String> dataFields, Map<String, String> dataTypes) {
         this.competition = competition;
         this.matchId = matchId;
-        this.teamNumber = teamNumber;
+        this.teamName = teamName;
         this.positionLabel = positionLabel;
         this.scouterName = scouterName;
         this.elapsedSec = elapsedSec;

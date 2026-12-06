@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.example.scoutingapp.R;
+import com.example.scoutingapp.data.config.Team;
 import com.example.scoutingapp.data.scout.MatchStateStore;
 import com.example.scoutingapp.data.scout.SavedMatchState;
 import com.example.scoutingapp.ui.scout.components.AutoWinnerScreenView;
@@ -37,7 +38,8 @@ import java.util.Set;
 public class ScoutActivity extends AppCompatActivity {
 
     public static final String EXTRA_MATCH_ID = "match_id";
-    public static final String EXTRA_TEAM_NUMBER = "team_number";
+    /** Team enum name, e.g. "GREEN". */
+    public static final String EXTRA_TEAM = "team";
     public static final String EXTRA_SCOUTER_NAME = "scouter_name";
     public static final String EXTRA_POSITION = "position";
     public static final String EXTRA_COMPETITION = "competition";
@@ -63,15 +65,12 @@ public class ScoutActivity extends AppCompatActivity {
 
         String competition = getIntent().getStringExtra(EXTRA_COMPETITION);
         int matchId = getIntent().getIntExtra(EXTRA_MATCH_ID, 0);
-        int teamNumber = getIntent().getIntExtra(EXTRA_TEAM_NUMBER, 0);
+        Team team = Team.fromName(getIntent().getStringExtra(EXTRA_TEAM));
         String scouterName = getIntent().getStringExtra(EXTRA_SCOUTER_NAME);
         String position = getIntent().getStringExtra(EXTRA_POSITION);
         boolean isResume = getIntent().getBooleanExtra(EXTRA_RESUME, false);
 
-        // Resuming a saved match must not depend on the scouter-name intent extra being
-        // non-blank: that extra is itself sourced from the saved snapshot's scouterName, so if
-        // that ever comes back null/blank, gating restoreFrom() on it here would silently skip
-        // restoration entirely and leave ScoutUiState at its bare (all-zero) defaults.
+        // The scouter name is optional in BUILT, so nothing here is gated on it being filled in.
         if (!initialized) {
             if (isResume) {
                 SavedMatchState saved = matchStateStore.getSavedStateNow();
@@ -81,13 +80,13 @@ public class ScoutActivity extends AppCompatActivity {
                         saved.scouterName = scouterName != null ? scouterName : "";
                     }
                     viewModel.restoreFrom(saved);
-                } else if (scouterName != null && !scouterName.trim().isEmpty()) {
+                } else if (team != null) {
                     initialized = true;
-                    viewModel.initialize(competition, matchId, teamNumber, position, scouterName);
+                    viewModel.initialize(competition, matchId, team, position, scouterName);
                 }
-            } else if (scouterName != null && !scouterName.trim().isEmpty()) {
+            } else if (team != null) {
                 initialized = true;
-                viewModel.initialize(competition, matchId, teamNumber, position, scouterName);
+                viewModel.initialize(competition, matchId, team, position, scouterName);
             }
         }
 
@@ -118,7 +117,7 @@ public class ScoutActivity extends AppCompatActivity {
         if (isMainScoutingStage(state.stage) && currentMainView != null) {
             String stageLabel = stageLabelFor(state);
             boolean showProceed = state.stage == ScoutStage.Endgame;
-            currentMainView.update(state.teamNumber, state.matchId, state.positionLabel, stageLabel,
+            currentMainView.update(state.teamLabel(), state.matchId, state.positionLabel, stageLabel,
                     viewModel.formatClock(), state.scouterName, state.getRemainingSec(), showProceed,
                     () -> viewModel.setStage(ScoutStage.Summary));
             lastRenderedStage = state.stage;
@@ -146,7 +145,7 @@ public class ScoutActivity extends AppCompatActivity {
             case Start: {
                 Boolean preload = state.data.get("preload") instanceof Boolean ? (Boolean) state.data.get("preload") : null;
                 Boolean onField = state.data.get("on_field") instanceof Boolean ? (Boolean) state.data.get("on_field") : null;
-                StartStageView view = new StartStageView(this, container, state.teamNumber, state.matchId,
+                StartStageView view = new StartStageView(this, container, state.teamLabel(), state.matchId,
                         state.positionLabel, viewModel.formatClock(), state.scouterName, preload, onField,
                         viewModel::onPlayFromStart);
                 container.addView(view.root);
@@ -161,7 +160,7 @@ public class ScoutActivity extends AppCompatActivity {
             case Endgame: {
                 String stageLabel = stageLabelFor(state);
                 boolean showProceed = state.stage == ScoutStage.Endgame;
-                MainScoutingStageView view = new MainScoutingStageView(this, container, state.teamNumber, state.matchId,
+                MainScoutingStageView view = new MainScoutingStageView(this, container, state.teamLabel(), state.matchId,
                         state.positionLabel, stageLabel, viewModel.formatClock(), state.scouterName, state.getRemainingSec(),
                         showProceed, viewModel::addTime, () -> viewModel.setStage(ScoutStage.Summary));
                 container.addView(view.root);
@@ -170,14 +169,14 @@ public class ScoutActivity extends AppCompatActivity {
             }
             case AutoWinnerScreen: {
                 AutoWinnerScreenView view = new AutoWinnerScreenView(this, container, viewModel.formatClock(),
-                        state.teamNumber, state.positionLabel, viewModel::setAutoWinner);
+                        state.teamLabel(), state.positionLabel, viewModel::setAutoWinner);
                 container.addView(view.root);
                 break;
             }
             case Summary: {
                 SummaryStageView.Fields fields = summaryFieldsFrom(state);
 
-                SummaryStageView view = new SummaryStageView(this, container, state.teamNumber, state.matchId,
+                SummaryStageView view = new SummaryStageView(this, container, state.teamLabel(), state.matchId,
                         state.positionLabel, fields, new SummaryStageView.Callbacks() {
                     @Override public void onBumpChange(boolean v) { viewModel.updateField("bump", v); }
                     @Override public void onTrenchChange(boolean v) { viewModel.updateField("trench", v); }

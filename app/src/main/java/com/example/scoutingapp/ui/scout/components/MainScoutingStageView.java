@@ -28,7 +28,7 @@ public class MainScoutingStageView {
 
     private Runnable onProceedToSummary;
 
-    public MainScoutingStageView(Context context, ViewGroup container, int teamNumber, int matchId,
+    public MainScoutingStageView(Context context, ViewGroup container, String teamLabel, int matchId,
                                   String positionLabel, String stageLabel, String clockText, String scouterName,
                                   int remainingSec, boolean showProceedButton,
                                   OnTimeUpdate onTimeUpdate, Runnable onProceedToSummary) {
@@ -56,7 +56,7 @@ public class MainScoutingStageView {
         holdButtonsContainer.addView(makeSpacedHoldButton(context, "Defend", 0xFF6B6B6B, android.graphics.Color.WHITE,
                 ms -> onTimeUpdate.update("defend", ms), true));
 
-        update(teamNumber, matchId, positionLabel, stageLabel, clockText, scouterName, remainingSec, showProceedButton, onProceedToSummary);
+        update(teamLabel, matchId, positionLabel, stageLabel, clockText, scouterName, remainingSec, showProceedButton, onProceedToSummary);
     }
 
     /**
@@ -66,11 +66,11 @@ public class MainScoutingStageView {
      * (e.g. on a clock tick, or when moving between Transition/Shift1-4/Endgame), so an in-progress
      * button hold is not interrupted by a view teardown.
      */
-    public void update(int teamNumber, int matchId, String positionLabel, String stageLabel, String clockText,
+    public void update(String teamLabel, int matchId, String positionLabel, String stageLabel, String clockText,
                         String scouterName, int remainingSec, boolean showProceedButton, Runnable onProceedToSummary) {
         this.onProceedToSummary = onProceedToSummary;
 
-        tvTeamNumber.setText(String.valueOf(teamNumber));
+        tvTeamNumber.setText(teamLabel);
 
         if (scouterName != null && !scouterName.trim().isEmpty()) {
             scouterBadge.setVisibility(View.VISIBLE);

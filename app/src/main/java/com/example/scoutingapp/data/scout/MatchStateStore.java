@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
+import com.example.scoutingapp.data.config.Team;
 import com.google.gson.Gson;
 
 /**
@@ -41,11 +42,7 @@ public class MatchStateStore {
             savedStateLiveData.setValue(null);
             return;
         }
-        try {
-            savedStateLiveData.setValue(gson.fromJson(json, SavedMatchState.class));
-        } catch (Exception e) {
-            savedStateLiveData.setValue(null);
-        }
+        savedStateLiveData.setValue(parse(json));
     }
 
     /** Equivalent of Kotlin's savedStateFlow: Flow<SavedMatchState?> */
@@ -57,8 +54,16 @@ public class MatchStateStore {
     public SavedMatchState getSavedStateNow() {
         String json = prefs.getString(KEY, null);
         if (json == null) return null;
+        return parse(json);
+    }
+
+    /** Parses a stored draft. Drafts with no valid team (e.g. old REBUILT drafts, which stored
+     *  a team number) can't be resumed, so they are treated as if there were no draft. */
+    private SavedMatchState parse(String json) {
         try {
-            return gson.fromJson(json, SavedMatchState.class);
+            SavedMatchState saved = gson.fromJson(json, SavedMatchState.class);
+            if (saved == null || Team.fromName(saved.teamName) == null) return null;
+            return saved;
         } catch (Exception e) {
             return null;
         }

@@ -7,11 +7,15 @@ import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.example.scoutingapp.data.config.DeviceConfigStore;
+import com.example.scoutingapp.data.config.Team;
+import com.example.scoutingapp.data.scout.ScoutedMatchHistory;
 import com.example.scoutingapp.ui.scout.Alliance;
 
 /**
  * Match setup form. Works fully offline: there is no schedule and no online
- * "already scouted" check in BUILT, so the form is valid as soon as every field is filled.
+ * "already scouted" check in BUILT. The form is valid once the match number (1 or higher),
+ * team and alliance are picked; the scouter name is optional. If this tablet already saved
+ * the same match + team, a warning is shown but the scout can still start.
  */
 public class ManualScoutViewModel extends ViewModel {
 
@@ -38,9 +42,9 @@ public class ManualScoutViewModel extends ViewModel {
         publish(s);
     }
 
-    public void onTeamNumberChange(String value) {
+    public void onTeamChange(Team team) {
         ManualScoutState s = current();
-        s.teamNumber = value;
+        s.team = team;
         publish(s);
     }
 
@@ -62,11 +66,16 @@ public class ManualScoutViewModel extends ViewModel {
     }
 
     private void publish(ManualScoutState s) {
-        s.canSubmit = parseIntOrNull(s.matchId) != null
-                && parseIntOrNull(s.teamNumber) != null
-                && s.scouterName != null && !s.scouterName.trim().isEmpty()
-                && s.alliance != null;
+        Integer match = validMatchNumber(s.matchId);
+        s.alreadyScouted = match != null && ScoutedMatchHistory.contains(match, s.team);
+        s.canSubmit = match != null && s.team != null && s.alliance != null;
         _state.setValue(s);
+    }
+
+    /** The match number if it is a whole number of 1 or higher, else null. */
+    static Integer validMatchNumber(String s) {
+        Integer n = parseIntOrNull(s);
+        return n != null && n >= 1 ? n : null;
     }
 
     static Integer parseIntOrNull(String s) {

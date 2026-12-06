@@ -30,7 +30,7 @@ public class StartStageView {
     private final TextView btnYesPreload, btnNoPreload, btnYesOnField, btnNoOnField;
     private final TextView btnPlay;
 
-    public StartStageView(Context context, ViewGroup container, int teamNumber, int matchId,
+    public StartStageView(Context context, ViewGroup container, String teamLabel, int matchId,
                            String positionLabel, String clockText, String scouterName,
                            Boolean initialPreload, Boolean initialOnField, OnPlay onPlay) {
         this.context = context;
@@ -38,7 +38,7 @@ public class StartStageView {
         this.preload = initialPreload;
         this.onField = initialOnField;
 
-        ((TextView) root.findViewById(R.id.tv_team_number)).setText(String.valueOf(teamNumber));
+        ((TextView) root.findViewById(R.id.tv_team_number)).setText(teamLabel);
 
         View scouterBadge = root.findViewById(R.id.badge_scouter);
         if (scouterName != null && !scouterName.trim().isEmpty()) {

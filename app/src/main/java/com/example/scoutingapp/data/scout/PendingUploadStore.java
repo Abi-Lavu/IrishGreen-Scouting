@@ -11,9 +11,7 @@ import com.google.gson.reflect.TypeToken;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Durable, disk-backed queue of scouted-match submissions that have not been confirmed
@@ -84,18 +82,6 @@ public final class PendingUploadStore {
 
     public static synchronized int size() {
         return items.size();
-    }
-
-    /** Match numbers already queued locally for this competition+position but not yet
-     *  confirmed uploaded - used to keep "already scouted" checks correct while offline. */
-    public static synchronized Set<Integer> getPendingMatchNumbers(String competitionKey, String scoutingPosition) {
-        Set<Integer> result = new HashSet<>();
-        for (PendingUpload u : items) {
-            if (u.competitionKey.equals(competitionKey) && u.scoutingPosition.equals(scoutingPosition)) {
-                result.add(u.matchNumber);
-            }
-        }
-        return result;
     }
 
     public static LiveData<Integer> getCountLiveData() {

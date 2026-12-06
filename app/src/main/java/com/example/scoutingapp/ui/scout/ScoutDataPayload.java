@@ -6,7 +6,8 @@ import org.json.JSONObject;
 /** Equivalent of Kotlin @Serializable data class ScoutDataPayload, with snake_case @SerialName fields. */
 public class ScoutDataPayload {
     public final int matchNumber;
-    public final int teamNumber;
+    /** Team enum name, e.g. "GREEN". Step 9 settles the final database column. */
+    public final String team;
     public final String scoutingPosition;
     public final String scouterName;
     public final boolean preload;
@@ -26,13 +27,13 @@ public class ScoutDataPayload {
     public final double totalShoot;
     public final double avgDefend;
 
-    public ScoutDataPayload(int matchNumber, int teamNumber, String scoutingPosition, String scouterName,
+    public ScoutDataPayload(int matchNumber, String team, String scoutingPosition, String scouterName,
                              boolean preload, boolean onField, boolean wonAuto, boolean bump, boolean trench,
                              boolean groundIntake, boolean station, int driverSkill, int fuelPercent,
                              int allianceAutoFuelScore, int allianceTeleopFuelScore, boolean wonMatch,
                              double avgIntake, double avgShoot, double totalShoot, double avgDefend) {
         this.matchNumber = matchNumber;
-        this.teamNumber = teamNumber;
+        this.team = team;
         this.scoutingPosition = scoutingPosition;
         this.scouterName = scouterName;
         this.preload = preload;
@@ -56,7 +57,7 @@ public class ScoutDataPayload {
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
         o.put("match_number", matchNumber);
-        o.put("team_number", teamNumber);
+        o.put("team", team);
         o.put("scouting_position", scoutingPosition);
         o.put("scouter_name", scouterName);
         o.put("preload", preload);

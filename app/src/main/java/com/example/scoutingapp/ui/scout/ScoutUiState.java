@@ -1,5 +1,7 @@
 package com.example.scoutingapp.ui.scout;
 
+import com.example.scoutingapp.data.config.Team;
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -14,7 +16,7 @@ import java.util.Set;
 public class ScoutUiState {
     public String competition = "";
     public int matchId = 0;
-    public int teamNumber = 0;
+    public Team team = null;
     public String scouterName = "";
     public String positionLabel = "";
     public Alliance deviceAlliance = Alliance.RED;
@@ -30,6 +32,11 @@ public class ScoutUiState {
     public boolean isSubmitting = false;
     public boolean submitSuccess = false;
     public String submitError = null;
+
+    /** Team name shown in screen headers, e.g. "Green". */
+    public String teamLabel() {
+        return team != null ? team.label : "";
+    }
 
     public int getRemainingSec() {
         return Math.max(0, totalDurationSec - elapsedSec);
@@ -51,7 +58,7 @@ public class ScoutUiState {
         ScoutUiState s = new ScoutUiState();
         s.competition = competition;
         s.matchId = matchId;
-        s.teamNumber = teamNumber;
+        s.team = team;
         s.scouterName = scouterName;
         s.positionLabel = positionLabel;
         s.deviceAlliance = deviceAlliance;

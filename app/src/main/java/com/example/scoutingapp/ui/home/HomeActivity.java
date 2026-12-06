@@ -15,6 +15,7 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.example.scoutingapp.R;
+import com.example.scoutingapp.data.config.Team;
 import com.example.scoutingapp.data.scout.MatchStateStore;
 import com.example.scoutingapp.data.scout.SavedMatchState;
 import com.example.scoutingapp.sync.SyncManager;
@@ -134,7 +135,8 @@ public class HomeActivity extends AppCompatActivity {
 
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_resume_match, null);
         bindInfoRow(view, R.id.row_match, "Match", "Match " + saved.matchId);
-        bindInfoRow(view, R.id.row_team, "Team", String.valueOf(saved.teamNumber));
+        Team team = Team.fromName(saved.teamName);
+        bindInfoRow(view, R.id.row_team, "Team", team != null ? team.label : "\u2014");
         bindInfoRow(view, R.id.row_position, "Alliance", saved.positionLabel);
 
         String displayName = titleCase(saved.scouterName != null ? saved.scouterName.replace('_', ' ') : "");
@@ -181,7 +183,7 @@ public class HomeActivity extends AppCompatActivity {
     private void navigateToResume(SavedMatchState saved) {
         Intent intent = new Intent(this, ScoutActivity.class);
         intent.putExtra(ScoutActivity.EXTRA_MATCH_ID, saved.matchId);
-        intent.putExtra(ScoutActivity.EXTRA_TEAM_NUMBER, saved.teamNumber);
+        intent.putExtra(ScoutActivity.EXTRA_TEAM, saved.teamName);
         intent.putExtra(ScoutActivity.EXTRA_SCOUTER_NAME, saved.scouterName);
         intent.putExtra(ScoutActivity.EXTRA_POSITION, saved.positionLabel);
         intent.putExtra(ScoutActivity.EXTRA_COMPETITION, saved.competition);

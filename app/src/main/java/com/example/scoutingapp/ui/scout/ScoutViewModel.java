@@ -9,9 +9,11 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.scoutingapp.data.config.Team;
 import com.example.scoutingapp.data.scout.MatchStateStore;
 import com.example.scoutingapp.data.scout.PendingUploadStore;
 import com.example.scoutingapp.data.scout.SavedMatchState;
+import com.example.scoutingapp.data.scout.ScoutedMatchHistory;
 import com.example.scoutingapp.data.supabase.PostgrestClient;
 import com.example.scoutingapp.sync.SyncManager;
 import com.example.scoutingapp.util.AppExecutors;
@@ -66,9 +68,8 @@ public class ScoutViewModel extends ViewModel {
 
     // ── Init ──────────────────────────────────────────────────────────────────
 
-    public void initialize(String competition, int matchId, int teamNumber, String positionLabel, String scouterName) {
+    public void initialize(String competition, int matchId, Team team, String positionLabel, String scouterName) {
         if (initialized) return;
-        if (scouterName == null || scouterName.trim().isEmpty()) return;
         initialized = true;
 
         cancelTimer();
@@ -77,10 +78,10 @@ public class ScoutViewModel extends ViewModel {
         ScoutUiState s = new ScoutUiState();
         s.competition = competition;
         s.matchId = matchId;
-        s.teamNumber = teamNumber;
+        s.team = team;
         s.positionLabel = positionLabel;
         s.deviceAlliance = Alliance.fromLabel(positionLabel);
-        s.scouterName = scouterName;
+        s.scouterName = scouterName != null ? scouterName : "";
         s.stage = ScoutStage.Start;
         s.timeTotals = new HashMap<>();
         s.timeTotals.put("intake", 0L);
@@ -91,7 +92,6 @@ public class ScoutViewModel extends ViewModel {
         s.timeCounts.put("shoot", 0);
         s.timeCounts.put("defend", 0);
         s.data = new HashMap<>();
-        s.data.put("team_number", teamNumber);
         s.data.put("preload", false);
         s.data.put("on_field", true);
         s.data.put("won_auto", null);
@@ -112,7 +112,7 @@ public class ScoutViewModel extends ViewModel {
         s.totalDurationSec = 160;
 
         _uiState.setValue(s);
-        Log.d("ScoutVM", "initialized: match=" + matchId + " team=" + teamNumber + " scouter=" + scouterName);
+        Log.d("ScoutVM", "initialized: match=" + matchId + " team=" + team + " scouter=" + scouterName);
         AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
@@ -184,7 +184,7 @@ public class ScoutViewModel extends ViewModel {
         ScoutUiState s = new ScoutUiState();
         s.competition = saved.competition;
         s.matchId = saved.matchId;
-        s.teamNumber = saved.teamNumber;
+        s.team = Team.fromName(saved.teamName);
         s.scouterName = saved.scouterName != null ? saved.scouterName : "";
         s.positionLabel = saved.positionLabel;
         s.deviceAlliance = Alliance.fromLabel(saved.positionLabel);
@@ -327,7 +327,7 @@ public class ScoutViewModel extends ViewModel {
         }
 
         SavedMatchState saved = new SavedMatchState(
-                s.competition, s.matchId, s.teamNumber, s.positionLabel, s.scouterName,
+                s.competition, s.matchId, s.team != null ? s.team.name() : null, s.positionLabel, s.scouterName,
                 s.elapsedSec, System.currentTimeMillis(), s.isClockRunning,
                 stageToName(s.stage), s.autoWinner != null ? s.autoWinner.name() : null,
                 new ArrayList<>(s.activeShifts), new HashMap<>(s.timeTotals), new HashMap<>(s.timeCounts),
@@ -402,7 +402,7 @@ public class ScoutViewModel extends ViewModel {
 
             ScoutDataPayload payload = new ScoutDataPayload(
                     s.matchId,
-                    s.teamNumber,
+                    s.team != null ? s.team.name() : null,
                     positionStr,
                     s.scouterName,
                     boolOrDefault(d.get("preload"), false),
@@ -438,6 +438,7 @@ public class ScoutViewModel extends ViewModel {
                         payload.toJson().toString(),
                         System.currentTimeMillis());
                 PendingUploadStore.add(upload);
+                ScoutedMatchHistory.record(s.matchId, s.team);
             } catch (Exception e) {
                 Log.e("ScoutVM", "Failed to queue submission: " + e.getMessage());
                 AppExecutors.runOnMain(() -> update(st -> {
