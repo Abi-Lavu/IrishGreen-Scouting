@@ -34,7 +34,7 @@
         <activity
             android:name=".ui.home.ManualScoutActivity"
             android:exported="false"
-            android:label="Scout Manually"
+            android:label="Scout a match"
             android:theme="@style/Theme.ScoutingApp" />
 
         <activity

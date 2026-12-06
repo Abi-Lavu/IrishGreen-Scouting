@@ -12,7 +12,7 @@
         android:layout_height="?attr/actionBarSize"
         android:background="@color/scaffold_bg"
         app:navigationIcon="@drawable/ic_arrow_left"
-        app:title="Scout Manually"
+        app:title="Scout a match"
         app:titleTextColor="@color/text" />
 
     <ScrollView

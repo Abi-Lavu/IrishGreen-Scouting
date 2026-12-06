@@ -37,11 +37,11 @@
                     android:padding="32dp">
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_scout_manually"
+                        android:id="@+id/btn_scout_match"
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="260dp"
                         android:layout_height="56dp"
-                        android:text="Scout Manually"
+                        android:text="Scout a match"
                         android:textColor="@color/accent"
                         app:strokeColor="@color/accent"
                         app:cornerRadius="12dp" />

@@ -61,7 +61,7 @@ public class HomeActivity extends AppCompatActivity {
             syncNow();
         });
 
-        findViewById(R.id.btn_scout_manually).setOnClickListener(v -> {
+        findViewById(R.id.btn_scout_match).setOnClickListener(v -> {
             viewModel.discardResume();
             startActivity(new Intent(this, ManualScoutActivity.class));
         });
@@ -133,7 +133,7 @@ public class HomeActivity extends AppCompatActivity {
         if (resumeDialog != null && resumeDialog.isShowing()) return;
 
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_resume_match, null);
-        bindInfoRow(view, R.id.row_match, "Match", "Qual " + saved.matchId);
+        bindInfoRow(view, R.id.row_match, "Match", "Match " + saved.matchId);
         bindInfoRow(view, R.id.row_team, "Team", String.valueOf(saved.teamNumber));
         bindInfoRow(view, R.id.row_position, "Alliance", saved.positionLabel);
 
