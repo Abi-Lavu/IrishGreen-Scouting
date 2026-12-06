@@ -25,15 +25,11 @@ import com.example.scoutingapp.ui.scout.components.SummaryStageView;
  * The end-of-AUTO overlay (AutoOver) is drawn on top of the AUTO scouting screen, so the
  * scouting screen stays faintly visible behind it.
  *
- * IMPORTANT: ScoutViewModel's timer loop pushes a new uiState several times a second (for the
- * clock tick), not just when the stage actually changes. Auto/Transition/Shift1-4/Endgame all
- * render via the same MainScoutingStageView, which hosts the hold-to-track Intake/Shoot/Defend
- * buttons. If we unconditionally tore down and rebuilt that view on every uiState emission, an
- * in-progress button hold would be interrupted every ~500ms (and definitely at every shift
- * transition), since the buttons' press state lives on the view instance. To avoid that, while
- * we're within that "main scouting" stage group we reuse the existing MainScoutingStageView and
- * just refresh its text/clock fields in place via update(); we only tear down and reconstruct
- * when actually leaving/entering that stage group (e.g. Start -> Auto, or Endgame -> Summary).
+ * ScoutViewModel's timer loop pushes a new uiState several times a second (clock tick), so while
+ * we stay within the "main scouting" stage group (Auto/AutoOver/TELEOP phases) the existing
+ * MainScoutingStageView is reused and refreshed in place via update(); it is only rebuilt when
+ * entering or leaving that group (e.g. Start -> Auto, or TeleopOver -> Summary). That keeps a
+ * button press from being interrupted by a view teardown mid-tap.
  */
 public class ScoutActivity extends AppCompatActivity {
 
@@ -113,8 +109,7 @@ public class ScoutActivity extends AppCompatActivity {
         }
 
         // Still inside the same "main scouting" stage group (Auto/AutoOver/TELEOP phases) as
-        // last render: refresh the existing view in place instead of tearing it down, so any
-        // in-progress hold-timer button press survives clock ticks and shift transitions.
+        // last render: refresh the existing view in place instead of tearing it down.
         if (isMainScoutingStage(state.stage) && currentMainView != null) {
             updateMainView(state);
             syncOverlay(state);
@@ -142,11 +137,15 @@ public class ScoutActivity extends AppCompatActivity {
 
         switch (state.stage) {
             case Start: {
-                Boolean preload = state.data.get("preload") instanceof Boolean ? (Boolean) state.data.get("preload") : null;
-                Boolean onField = state.data.get("on_field") instanceof Boolean ? (Boolean) state.data.get("on_field") : null;
-                StartStageView view = new StartStageView(this, container, state.teamLabel(), state.matchId,
-                        state.positionLabel, viewModel.formatClock(), state.scouterName, preload, onField,
-                        viewModel::onPlayFromStart);
+                StartStageView view = new StartStageView(this, container, state.teamLabel(),
+                        state.team != null ? state.team.dotColor : 0xFF9E9E9E, state.matchId,
+                        state.positionLabel, viewModel.formatClock(), state.scouterName,
+                        state.preloadCount, state.onField, new StartStageView.Callbacks() {
+                    @Override public void onPreload(int count) { viewModel.setPreloadCount(count); }
+                    @Override public void onOnField(boolean onField) { viewModel.setOnField(onField); }
+                    @Override public void onPlay() { viewModel.onPlayFromStart(); }
+                    @Override public void onNotOnFieldConfirmed() { viewModel.skipToSummaryNotOnField(); }
+                });
                 container.addView(view.root);
                 break;
             }
@@ -159,11 +158,17 @@ public class ScoutActivity extends AppCompatActivity {
             case Shift4:
             case Endgame:
             case TeleopOver: {
-                MainScoutingStageView view = new MainScoutingStageView(this, container, state.teamLabel(), state.matchId,
-                        state.positionLabel, state.stage, state.deviceAlliance, viewModel.formatClock(),
-                        state.scouterName, summaryCountdown(state), viewModel::addTime, viewModel::goToSummary);
+                MainScoutingStageView view = new MainScoutingStageView(this, container,
+                        new MainScoutingStageView.Callbacks() {
+                    @Override public void onScored(int delta) { viewModel.addFuelScored(delta); }
+                    @Override public void onMissed(int delta) { viewModel.addFuelMissed(delta); }
+                    @Override public void onToggleDefense() { viewModel.toggleDefense(); }
+                    @Override public void onToggleDisabled() { viewModel.toggleDisabled(); }
+                    @Override public void onProceedToSummary() { viewModel.goToSummary(); }
+                });
                 container.addView(view.root);
                 currentMainView = view;
+                updateMainView(state);
                 syncOverlay(state);
                 break;
             }
@@ -217,12 +222,11 @@ public class ScoutActivity extends AppCompatActivity {
     }
 
     private void updateMainView(ScoutUiState state) {
-        currentMainView.update(state.teamLabel(), state.matchId, state.positionLabel, state.stage,
-                state.deviceAlliance, viewModel.formatClock(), state.scouterName, summaryCountdown(state),
-                viewModel::goToSummary);
+        currentMainView.update(state, viewModel.formatClock(), summaryCountdown(state),
+                viewModel.defenseSecondsNow());
     }
 
-    /** -1 hides Go to summary; otherwise seconds left of the late-FUEL window (0 = unlocked). */
+    /** -1 hides Proceed to Summary; otherwise seconds left of the late-FUEL window (0 = unlocked). */
     private static int summaryCountdown(ScoutUiState state) {
         if (state.stage != ScoutStage.TeleopOver) return -1;
         return Math.max(0, MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC - state.elapsedSec);

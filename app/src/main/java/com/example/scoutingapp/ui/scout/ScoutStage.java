@@ -14,6 +14,6 @@ public enum ScoutStage {
     Shift3,      // 1:20 -> 0:55
     Shift4,      // 0:55 -> 0:30
     Endgame,     // 0:30 -> 0:00
-    TeleopOver,  // 3 s after 0:00 where late FUEL still counts, then Go to summary
+    TeleopOver,  // 3 s after 0:00 where late FUEL still counts, then Proceed to Summary
     Summary      // end of match
 }

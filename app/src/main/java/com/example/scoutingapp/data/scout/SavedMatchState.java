@@ -11,8 +11,8 @@ import java.util.Map;
  * elapsedSec counts from the start of the clock the stage belongs to (AUTO or TELEOP).
  */
 public class SavedMatchState {
-    /** Drafts saved before the split AUTO/TELEOP clocks (step 6) have no version and are discarded. */
-    public static final int CURRENT_FORMAT = 2;
+    /** Drafts from older formats (before the step 7 scouting screens) are discarded. */
+    public static final int CURRENT_FORMAT = 3;
     public int formatVersion;
 
     public String competition;
@@ -38,9 +38,16 @@ public class SavedMatchState {
     public Boolean autoMalfunction;
     public long autoOverStartEpochMs;
 
-    // Time accumulators
-    public Map<String, Long> timeTotals;
-    public Map<String, Integer> timeCounts;
+    // Start screen (null = not picked yet)
+    public Integer preloadCount;
+    public Boolean onField;
+
+    // TELEOP
+    public int teleopFuelScored;
+    public int teleopFuelMissed;
+    public long defenseTotalMs;
+    public long defenseStartTeleopMs = -1L;
+    public boolean disabled;
 
     // data map - serialized as strings to avoid dynamic-type serialization issues
     public Map<String, String> dataFields;
@@ -53,7 +60,6 @@ public class SavedMatchState {
     public SavedMatchState(String competition, int matchId, String teamName, String positionLabel,
                             String scouterName, int elapsedSec, long exitEpochMs, boolean clockWasRunning,
                             String stageName,
-                            Map<String, Long> timeTotals, Map<String, Integer> timeCounts,
                             Map<String, String> dataFields, Map<String, String> dataTypes) {
         this.competition = competition;
         this.matchId = matchId;
@@ -65,8 +71,6 @@ public class SavedMatchState {
         this.clockWasRunning = clockWasRunning;
         this.stageName = stageName;
         this.formatVersion = CURRENT_FORMAT;
-        this.timeTotals = timeTotals;
-        this.timeCounts = timeCounts;
         this.dataFields = dataFields;
         this.dataTypes = dataTypes;
     }

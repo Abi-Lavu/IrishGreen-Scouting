@@ -19,12 +19,16 @@ public class ScoutUiState {
     public String positionLabel = "";
     public Alliance deviceAlliance = Alliance.RED;
     public ScoutStage stage = ScoutStage.Start;
-    public Map<String, Long> timeTotals = new HashMap<>();
-    public Map<String, Integer> timeCounts = new HashMap<>();
+    /** Summary-screen answers, still a loose map until step 8 rebuilds the summary. */
     public Map<String, Object> data = new HashMap<>();
     public boolean isClockRunning = false;
     /** Seconds since the current clock (AUTO or TELEOP, depending on stage) started. */
     public int elapsedSec = 0;
+
+    // Start screen. Both stay null until the scout picks them.
+    /** FUEL preloaded in the robot, 0-10. */
+    public Integer preloadCount = null;
+    public Boolean onField = null;
 
     // AUTO results (end-of-AUTO overlay). Booleans stay null until the scout answers.
     public int autoFuelScored = 0;
@@ -34,6 +38,17 @@ public class ScoutUiState {
     public Boolean autoMalfunction = null;
     /** Wall-clock time the end-of-AUTO overlay opened (0 = not yet), for its 3 s countdown. */
     public long autoOverStartEpochMs = 0L;
+
+    // TELEOP. Counters never go below 0; endgame FUEL is counted in the same counters.
+    public int teleopFuelScored = 0;
+    public int teleopFuelMissed = 0;
+    /** Completed defense time, in ms of TELEOP clock. */
+    public long defenseTotalMs = 0L;
+    /** TELEOP clock time (ms) when the current defense stretch started; -1 = not defending. */
+    public long defenseStartTeleopMs = -1L;
+    /** "Robot disabled" toggle: saved as yes/no. */
+    public boolean disabled = false;
+
     public boolean isSubmitting = false;
     public boolean submitSuccess = false;
     public String submitError = null;
@@ -41,6 +56,10 @@ public class ScoutUiState {
     /** Team name shown in screen headers, e.g. "Green". */
     public String teamLabel() {
         return team != null ? team.label : "";
+    }
+
+    public boolean isDefending() {
+        return defenseStartTeleopMs >= 0;
     }
 
     /** Seconds left on the field timer for the current stage. */
@@ -74,8 +93,6 @@ public class ScoutUiState {
         s.positionLabel = positionLabel;
         s.deviceAlliance = deviceAlliance;
         s.stage = stage;
-        s.timeTotals = new HashMap<>(timeTotals);
-        s.timeCounts = new HashMap<>(timeCounts);
         s.data = new HashMap<>(data);
         s.isClockRunning = isClockRunning;
         s.elapsedSec = elapsedSec;
@@ -85,6 +102,13 @@ public class ScoutUiState {
         s.autoExtraFuel = autoExtraFuel;
         s.autoMalfunction = autoMalfunction;
         s.autoOverStartEpochMs = autoOverStartEpochMs;
+        s.preloadCount = preloadCount;
+        s.onField = onField;
+        s.teleopFuelScored = teleopFuelScored;
+        s.teleopFuelMissed = teleopFuelMissed;
+        s.defenseTotalMs = defenseTotalMs;
+        s.defenseStartTeleopMs = defenseStartTeleopMs;
+        s.disabled = disabled;
         s.isSubmitting = isSubmitting;
         s.submitSuccess = submitSuccess;
         s.submitError = submitError;

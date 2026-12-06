@@ -12,17 +12,29 @@ import com.example.scoutingapp.ui.scout.Alliance;
 import com.example.scoutingapp.ui.scout.HubSide;
 import com.example.scoutingapp.ui.scout.MatchClock;
 import com.example.scoutingapp.ui.scout.ScoutStage;
+import com.example.scoutingapp.ui.scout.ScoutUiState;
 
+/**
+ * AUTO and TELEOP scouting screen: header, TELEOP phase bar, FUEL SCORED (left) and FUEL MISSED
+ * (right) counters around the field, and in TELEOP the defense and robot-disabled buttons.
+ * The counters write to the AUTO or TELEOP totals depending on the stage (ScoutViewModel decides).
+ * ScoutActivity keeps one instance across clock ticks and phases and calls update().
+ */
 public class MainScoutingStageView {
 
-    public interface OnTimeUpdate {
-        void update(String action, long additionalMs);
+    public interface Callbacks {
+        void onScored(int delta);
+        void onMissed(int delta);
+        void onToggleDefense();
+        void onToggleDisabled();
+        void onProceedToSummary();
     }
 
     public final View root;
 
     private final Context context;
     private final TextView tvTeamNumber;
+    private final View teamDot;
     private final View scouterBadge;
     private final TextView tvScouterName;
     private final TextView tvPositionBadge;
@@ -31,18 +43,20 @@ public class MainScoutingStageView {
     private final TextView proceedBtn;
     private final LinearLayout phaseBar;
     private final TextView[] phaseBlocks = new TextView[MatchClock.TELEOP_PHASES.length];
+    private final TextView tvScored;
+    private final TextView tvMissed;
+    private final View rowTeleopToggles;
+    private final View btnDefense;
+    private final TextView tvDefenseLabel, tvDefenseSub;
+    private final View btnDisabled;
+    private final TextView tvDisabledLabel, tvDisabledSub;
 
-    private Runnable onProceedToSummary;
-
-    public MainScoutingStageView(Context context, ViewGroup container, String teamLabel, int matchId,
-                                  String positionLabel, ScoutStage stage, Alliance alliance, String clockText,
-                                  String scouterName, int summaryCountdown,
-                                  OnTimeUpdate onTimeUpdate, Runnable onProceedToSummary) {
+    public MainScoutingStageView(Context context, ViewGroup container, Callbacks cb) {
         this.context = context;
-        this.onProceedToSummary = onProceedToSummary;
         root = LayoutInflater.from(context).inflate(R.layout.stage_main_scouting, container, false);
 
         tvTeamNumber = root.findViewById(R.id.tv_team_number);
+        teamDot = root.findViewById(R.id.team_dot);
         scouterBadge = root.findViewById(R.id.badge_scouter);
         tvScouterName = root.findViewById(R.id.tv_scouter_name);
         tvPositionBadge = root.findViewById(R.id.tv_position_badge);
@@ -52,37 +66,53 @@ public class MainScoutingStageView {
         phaseBar = root.findViewById(R.id.phase_bar);
         buildPhaseBar(context);
 
-        proceedBtn.setOnClickListener(v -> {
-            if (this.onProceedToSummary != null) this.onProceedToSummary.run();
-        });
+        proceedBtn.setOnClickListener(v -> cb.onProceedToSummary());
 
-        LinearLayout holdButtonsContainer = root.findViewById(R.id.hold_timer_buttons_container);
-        holdButtonsContainer.addView(makeSpacedHoldButton(context, "Intake", 0xFFEBB302, android.graphics.Color.BLACK,
-                ms -> onTimeUpdate.update("intake", ms), false));
-        holdButtonsContainer.addView(makeSpacedHoldButton(context, "Shoot", 0xFFEBB302, android.graphics.Color.BLACK,
-                ms -> onTimeUpdate.update("shoot", ms), true));
-        holdButtonsContainer.addView(makeSpacedHoldButton(context, "Defend", 0xFF6B6B6B, android.graphics.Color.WHITE,
-                ms -> onTimeUpdate.update("defend", ms), true));
+        View scored = root.findViewById(R.id.panel_scored);
+        View missed = root.findViewById(R.id.panel_missed);
+        tvScored = bindCounter(scored, "FUEL SCORED", cb::onScored);
+        tvMissed = bindCounter(missed, "FUEL MISSED", cb::onMissed);
 
-        update(teamLabel, matchId, positionLabel, stage, alliance, clockText, scouterName, summaryCountdown, onProceedToSummary);
+        rowTeleopToggles = root.findViewById(R.id.row_teleop_toggles);
+        btnDefense = root.findViewById(R.id.btn_defense);
+        tvDefenseLabel = root.findViewById(R.id.tv_defense_label);
+        tvDefenseSub = root.findViewById(R.id.tv_defense_sub);
+        btnDisabled = root.findViewById(R.id.btn_disabled);
+        tvDisabledLabel = root.findViewById(R.id.tv_disabled_label);
+        tvDisabledSub = root.findViewById(R.id.tv_disabled_sub);
+        btnDefense.setOnClickListener(v -> { tick(v); cb.onToggleDefense(); });
+        btnDisabled.setOnClickListener(v -> { tick(v); cb.onToggleDisabled(); });
+    }
+
+    private interface IntConsumer { void accept(int v); }
+
+    private TextView bindCounter(View panel, String title, IntConsumer onDelta) {
+        ((TextView) panel.findViewById(R.id.counter_title)).setText(title);
+        panel.findViewById(R.id.btn_plus1).setOnClickListener(v -> { tick(v); onDelta.accept(1); });
+        panel.findViewById(R.id.btn_plus5).setOnClickListener(v -> { tick(v); onDelta.accept(5); });
+        panel.findViewById(R.id.btn_minus1).setOnClickListener(v -> { tick(v); onDelta.accept(-1); });
+        return panel.findViewById(R.id.counter_value);
+    }
+
+    private static void tick(View v) {
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
     /**
-     * Refreshes the cosmetic/text parts of this view (team, badges, clock, phase bar, summary
-     * button) in place, without touching the hold-timer buttons or their view instances. Call this
-     * instead of constructing a new MainScoutingStageView when the stage "kind" hasn't changed
-     * (e.g. on a clock tick, or when moving between TELEOP phases), so an in-progress button hold
-     * is not interrupted by a view teardown.
+     * Refreshes everything shown from the current state, in place.
      *
-     * @param summaryCountdown -1 hides the Go to summary button; 0 shows it unlocked; N > 0 shows
-     *                         it disabled as "Go to summary in N s".
+     * @param summaryCountdown -1 hides Proceed to Summary; 0 shows it unlocked; N > 0 shows it
+     *                         dimmed and locked as "Proceed to Summary (N)".
+     * @param defenseSec       defense seconds so far, including a stretch in progress.
      */
-    public void update(String teamLabel, int matchId, String positionLabel, ScoutStage stage, Alliance alliance,
-                       String clockText, String scouterName, int summaryCountdown, Runnable onProceedToSummary) {
-        this.onProceedToSummary = onProceedToSummary;
+    public void update(ScoutUiState state, String clockText, int summaryCountdown, int defenseSec) {
+        ScoutStage stage = state.stage;
+        Alliance alliance = state.deviceAlliance;
 
-        tvTeamNumber.setText(teamLabel);
+        tvTeamNumber.setText(state.teamLabel());
+        teamDot.setBackground(circle(state.team != null ? state.team.dotColor : 0xFF9E9E9E));
 
+        String scouterName = state.scouterName;
         if (scouterName != null && !scouterName.trim().isEmpty()) {
             scouterBadge.setVisibility(View.VISIBLE);
             tvScouterName.setText(titleCase(scouterName.replace('_', ' ')));
@@ -90,24 +120,69 @@ public class MainScoutingStageView {
             scouterBadge.setVisibility(View.GONE);
         }
 
-        tvPositionBadge.setText(positionLabel);
+        tvPositionBadge.setText(state.positionLabel);
         tvPositionBadge.setBackground(rounded(allianceColor(alliance), 8));
 
-        tvMatchBadge.setText("Quals " + matchId + " - " + MatchClock.stageLabel(stage));
+        tvMatchBadge.setText("Quals " + state.matchId + " - " + MatchClock.stageLabel(stage));
         tvClock.setText(clockText);
 
         updatePhaseBar(stage, alliance);
+
+        boolean teleop = MatchClock.isTeleopStage(stage);
+        tvScored.setText(String.valueOf(teleop ? state.teleopFuelScored : state.autoFuelScored));
+        tvMissed.setText(String.valueOf(teleop ? state.teleopFuelMissed : state.autoFuelMissed));
+
+        rowTeleopToggles.setVisibility(teleop ? View.VISIBLE : View.GONE);
+        if (teleop) {
+            boolean playing = stage != ScoutStage.TeleopOver;
+            boolean defending = state.isDefending() && playing;
+            tvDefenseLabel.setText(defending ? "Defending " + MatchClock.format(defenseSec) : "Start defense");
+            tvDefenseSub.setText(defending ? "Tap to stop" : "Total " + MatchClock.format(defenseSec));
+            styleToggle(btnDefense, tvDefenseLabel, tvDefenseSub, defending, 0xFFEBB302, 0xFF000000);
+
+            tvDisabledLabel.setText("Robot disabled: " + (state.disabled ? "Yes" : "No"));
+            tvDisabledSub.setText(state.disabled ? "Tap again to undo" : "Tap if it stops moving");
+            styleToggle(btnDisabled, tvDisabledLabel, tvDisabledSub, state.disabled, 0xFFB71C1C, 0xFFFFFFFF);
+
+            // Both stop at 0:00.
+            btnDefense.setEnabled(playing);
+            btnDisabled.setEnabled(playing);
+            btnDefense.setAlpha(playing ? 1f : 0.5f);
+            btnDisabled.setAlpha(playing ? 1f : 0.5f);
+        }
 
         if (summaryCountdown < 0) {
             proceedBtn.setVisibility(View.GONE);
         } else {
             proceedBtn.setVisibility(View.VISIBLE);
             boolean ready = summaryCountdown == 0;
-            proceedBtn.setText(ready ? "Go to summary" : "Go to summary in " + summaryCountdown + " s");
-            proceedBtn.setTextColor(ready ? 0xFF000000 : 0xFFAAAAAA);
-            proceedBtn.setBackground(rounded(ready ? 0xFFEBB302 : 0xFF555555, 12));
+            proceedBtn.setText(ready ? "Proceed to Summary \u2192" : "Proceed to Summary (" + summaryCountdown + ")");
+            proceedBtn.setAlpha(ready ? 1f : 0.5f);
             proceedBtn.setEnabled(ready);
         }
+    }
+
+    private void styleToggle(View button, TextView label, TextView sub, boolean on, int onColor, int onText) {
+        float density = context.getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(12 * density);
+        if (on) {
+            bg.setColor(onColor);
+        } else {
+            bg.setColor(0xFF2B2B2B);
+            bg.setStroke(Math.round(2 * density), 0xFF6B6B6B);
+        }
+        button.setBackground(bg);
+        int text = on ? onText : 0xFFFFFFFF;
+        label.setTextColor(text);
+        sub.setTextColor((text & 0x00FFFFFF) | 0xD9000000);
+    }
+
+    private static android.graphics.drawable.GradientDrawable circle(int color) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        d.setColor(color);
+        return d;
     }
 
     private void buildPhaseBar(Context context) {
@@ -172,17 +247,6 @@ public class MainScoutingStageView {
         d.setColor(color);
         d.setCornerRadius(radiusDp * context.getResources().getDisplayMetrics().density);
         return d;
-    }
-
-    private HoldTimerButtonView makeSpacedHoldButton(Context context, String label, int bgColor, int textColor,
-                                                      HoldTimerButtonView.OnTimeUpdate listener, boolean marginStart) {
-        HoldTimerButtonView button = new HoldTimerButtonView(context, label, bgColor, textColor);
-        button.setOnTimeUpdate(listener);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (marginStart) params.setMarginStart(Math.round(16 * context.getResources().getDisplayMetrics().density));
-        button.setLayoutParams(params);
-        return button;
     }
 
     private static String titleCase(String s) {

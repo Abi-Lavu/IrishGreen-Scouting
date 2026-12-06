@@ -20,6 +20,13 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
+            <View
+                android:id="@+id/team_dot"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_team_dot" />
+
             <TextView
                 android:id="@+id/tv_team_number"
                 android:layout_width="wrap_content"
@@ -113,19 +120,55 @@
             android:contentDescription="Field" />
     </FrameLayout>
 
-    <!-- Bottom controls -->
+    <!-- Bottom controls: FUEL preload 0-10 and On Field Yes/No -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center"
+        android:gravity="center_horizontal|bottom"
         android:layout_marginTop="24dp">
 
-        <include layout="@layout/yes_no_selector" android:id="@+id/selector_preload"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginEnd="48dp" />
+        <LinearLayout
+            android:id="@+id/group_preload"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:layout_marginEnd="48dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="FUEL Preload"
+                android:textColor="@android:color/white"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <!-- 0..10 chips, added by StartStageView -->
+            <LinearLayout
+                android:id="@+id/preload_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal" />
+        </LinearLayout>
 
         <include layout="@layout/yes_no_selector" android:id="@+id/selector_on_field"
             android:layout_width="wrap_content" android:layout_height="wrap_content" />
     </LinearLayout>
+
+    <!-- Shown only when On Field = No -->
+    <TextView
+        android:id="@+id/btn_not_on_field"
+        android:layout_width="440dp"
+        android:layout_height="64dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_button_accent_12"
+        android:gravity="center"
+        android:text="Robot not on field: go to summary"
+        android:textColor="@android:color/black"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </LinearLayout>

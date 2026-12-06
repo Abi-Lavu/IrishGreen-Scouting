@@ -78,17 +78,7 @@ public class ScoutViewModel extends ViewModel {
         s.deviceAlliance = Alliance.fromLabel(positionLabel);
         s.scouterName = scouterName != null ? scouterName : "";
         s.stage = ScoutStage.Start;
-        s.timeTotals = new HashMap<>();
-        s.timeTotals.put("intake", 0L);
-        s.timeTotals.put("shoot", 0L);
-        s.timeTotals.put("defend", 0L);
-        s.timeCounts = new HashMap<>();
-        s.timeCounts.put("intake", 0);
-        s.timeCounts.put("shoot", 0);
-        s.timeCounts.put("defend", 0);
         s.data = new HashMap<>();
-        s.data.put("preload", false);
-        s.data.put("on_field", true);
         s.data.put("bump", false);
         s.data.put("trench", false);
         s.data.put("ground_intake", false);
@@ -98,10 +88,6 @@ public class ScoutViewModel extends ViewModel {
         s.data.put("alliance_auto_fuel_score", "");
         s.data.put("alliance_teleop_fuel_score", "");
         s.data.put("won_match", null);
-        s.data.put("avg_intake", 0.0);
-        s.data.put("avg_shoot", 0.0);
-        s.data.put("total_shoot", 0.0);
-        s.data.put("avg_defend", 0.0);
         s.data.put("fuel_percent_touched", false);
 
         _uiState.setValue(s);
@@ -160,34 +146,6 @@ public class ScoutViewModel extends ViewModel {
             }
         }
 
-        Map<String, Long> restoredTotals = new HashMap<>();
-        restoredTotals.put("intake", 0L);
-        restoredTotals.put("shoot", 0L);
-        restoredTotals.put("defend", 0L);
-        Map<String, Integer> restoredCounts = new HashMap<>();
-        restoredCounts.put("intake", 0);
-        restoredCounts.put("shoot", 0);
-        restoredCounts.put("defend", 0);
-
-        if (saved.timeTotals != null) {
-            for (Map.Entry<String, Long> e : saved.timeTotals.entrySet()) {
-                String key = e.getKey();
-                long ms = e.getValue();
-                if (key.endsWith("intake")) restoredTotals.put("intake", restoredTotals.get("intake") + ms);
-                else if (key.endsWith("shoot")) restoredTotals.put("shoot", restoredTotals.get("shoot") + ms);
-                else if (key.endsWith("defend")) restoredTotals.put("defend", restoredTotals.get("defend") + ms);
-            }
-        }
-        if (saved.timeCounts != null) {
-            for (Map.Entry<String, Integer> e : saved.timeCounts.entrySet()) {
-                String key = e.getKey();
-                int count = e.getValue();
-                if (key.endsWith("intake")) restoredCounts.put("intake", restoredCounts.get("intake") + count);
-                else if (key.endsWith("shoot")) restoredCounts.put("shoot", restoredCounts.get("shoot") + count);
-                else if (key.endsWith("defend")) restoredCounts.put("defend", restoredCounts.get("defend") + count);
-            }
-        }
-
         ScoutUiState s = new ScoutUiState();
         s.competition = saved.competition;
         s.matchId = saved.matchId;
@@ -196,8 +154,6 @@ public class ScoutViewModel extends ViewModel {
         s.positionLabel = saved.positionLabel;
         s.deviceAlliance = Alliance.fromLabel(saved.positionLabel);
         s.stage = stage;
-        s.timeTotals = restoredTotals;
-        s.timeCounts = restoredCounts;
         s.data = data;
         s.isClockRunning = running;
         s.elapsedSec = elapsed;
@@ -207,6 +163,17 @@ public class ScoutViewModel extends ViewModel {
         s.autoExtraFuel = saved.autoExtraFuel;
         s.autoMalfunction = saved.autoMalfunction;
         s.autoOverStartEpochMs = autoOverStart;
+        s.preloadCount = saved.preloadCount;
+        s.onField = saved.onField;
+        s.teleopFuelScored = Math.max(0, saved.teleopFuelScored);
+        s.teleopFuelMissed = Math.max(0, saved.teleopFuelMissed);
+        s.defenseTotalMs = Math.max(0L, saved.defenseTotalMs);
+        s.defenseStartTeleopMs = saved.defenseStartTeleopMs;
+        s.disabled = saved.disabled;
+        if (MatchClock.isTeleopStage(stage) && !running) {
+            // The TELEOP clock has finished: close any open defense stretch at 0:00.
+            stopDefense(s, MatchClock.TELEOP_SEC * 1000L);
+        }
 
         _uiState.setValue(s);
 
@@ -225,27 +192,106 @@ public class ScoutViewModel extends ViewModel {
         AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
-    public void addTime(String action, long additionalMs) {
-        if (additionalMs < 200L) return;
-        update(s -> {
-            s.timeTotals.put(action, s.timeTotals.getOrDefault(action, 0L) + additionalMs);
-            s.timeCounts.put(action, s.timeCounts.getOrDefault(action, 0) + 1);
-        });
-        AppExecutors.runBackground(this::saveSnapshotBlocking);
-    }
-
     public void setStage(ScoutStage stage) {
         update(s -> s.stage = stage);
         AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
-    public void onPlayFromStart(boolean preload, boolean onField) {
-        update(s -> {
-            s.data.put("preload", preload);
-            s.data.put("on_field", onField);
-            s.stage = ScoutStage.Auto;
-        });
+    // ── Start screen ──────────────────────────────────────────────────────────
+
+    public void setPreloadCount(int count) {
+        update(s -> s.preloadCount = Math.max(0, Math.min(10, count)));
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    public void setOnField(boolean v) {
+        update(s -> s.onField = v);
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    /** ▶ on the Start screen: only when the preload is picked and the robot is on the field. */
+    public void onPlayFromStart() {
+        ScoutUiState cur = state();
+        if (cur.stage != ScoutStage.Start || cur.preloadCount == null || !Boolean.TRUE.equals(cur.onField)) return;
+        update(s -> s.stage = ScoutStage.Auto);
         startClock();
+    }
+
+    /** Robot not on the field (after the scout confirms): skip AUTO and TELEOP. */
+    public void skipToSummaryNotOnField() {
+        if (state().stage != ScoutStage.Start) return;
+        cancelTimer();
+        update(s -> { s.onField = false; s.stage = ScoutStage.Summary; s.isClockRunning = false; });
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    // ── FUEL counters (AUTO or TELEOP, by stage). Counts never go below 0. ───
+
+    public void addFuelScored(int delta) {
+        ScoutStage stage = state().stage;
+        if (stage == ScoutStage.Auto || stage == ScoutStage.AutoOver) addAutoFuelScored(delta);
+        else if (MatchClock.isTeleopStage(stage)) {
+            update(s -> s.teleopFuelScored = Math.max(0, s.teleopFuelScored + delta));
+            AppExecutors.runBackground(this::saveSnapshotBlocking);
+        }
+    }
+
+    public void addFuelMissed(int delta) {
+        ScoutStage stage = state().stage;
+        if (stage == ScoutStage.Auto || stage == ScoutStage.AutoOver) addAutoFuelMissed(delta);
+        else if (MatchClock.isTeleopStage(stage)) {
+            update(s -> s.teleopFuelMissed = Math.max(0, s.teleopFuelMissed + delta));
+            AppExecutors.runBackground(this::saveSnapshotBlocking);
+        }
+    }
+
+    // ── Defense and disabled (TELEOP only, until the clock hits 0:00) ─────────
+
+    /** Milliseconds on the TELEOP clock, capped at 2:20. */
+    private long teleopClockMs() {
+        ScoutUiState s = state();
+        if (!s.isClockRunning) return Math.min(s.elapsedSec * 1000L, MatchClock.TELEOP_SEC * 1000L);
+        return Math.min(SystemClock.elapsedRealtime() - startMillis, MatchClock.TELEOP_SEC * 1000L);
+    }
+
+    private boolean teleopPlaying() {
+        ScoutUiState s = state();
+        return MatchClock.isTeleopStage(s.stage) && s.stage != ScoutStage.TeleopOver && s.isClockRunning;
+    }
+
+    public void toggleDefense() {
+        if (!teleopPlaying()) return;
+        long now = teleopClockMs();
+        update(s -> {
+            if (s.isDefending()) stopDefense(s, now);
+            else s.defenseStartTeleopMs = now;
+        });
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    public void toggleDisabled() {
+        if (!teleopPlaying()) return;
+        long now = teleopClockMs();
+        update(s -> {
+            s.disabled = !s.disabled;
+            // A disabled robot can't be defending.
+            if (s.disabled) stopDefense(s, now);
+        });
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    /** Defense seconds to show, including the stretch in progress. */
+    public int defenseSecondsNow() {
+        ScoutUiState s = state();
+        long ms = s.defenseTotalMs;
+        if (s.isDefending()) ms += Math.max(0L, teleopClockMs() - s.defenseStartTeleopMs);
+        return (int) (ms / 1000L);
+    }
+
+    private static void stopDefense(ScoutUiState s, long nowTeleopMs) {
+        if (!s.isDefending()) return;
+        s.defenseTotalMs += Math.max(0L, Math.min(nowTeleopMs, MatchClock.TELEOP_SEC * 1000L) - s.defenseStartTeleopMs);
+        s.defenseStartTeleopMs = -1L;
     }
 
     // End-of-AUTO overlay answers. Counts never go below 0.
@@ -292,7 +338,7 @@ public class ScoutViewModel extends ViewModel {
         startClock();
     }
 
-    /** "Go to summary": unlocked 3 s after the TELEOP clock reaches 0:00. */
+    /** "Proceed to Summary": unlocked 3 s after the TELEOP clock reaches 0:00. */
     public boolean canGoToSummary() {
         ScoutUiState s = state();
         return s.stage == ScoutStage.TeleopOver
@@ -355,10 +401,17 @@ public class ScoutViewModel extends ViewModel {
             int capped = Math.min(elapsed, MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC);
             ScoutStage next = MatchClock.teleopStageAt(capped);
             if (capped != current.elapsedSec || next != current.stage) {
-                update(s -> { s.elapsedSec = capped; s.stage = next; });
+                update(s -> {
+                    s.elapsedSec = capped;
+                    s.stage = next;
+                    // TELEOP clock hit 0:00: defense stops by itself.
+                    if (next == ScoutStage.TeleopOver) stopDefense(s, MatchClock.TELEOP_SEC * 1000L);
+                });
+            } else if (current.isDefending()) {
+                update(s -> {}); // refresh the running defense time on screen
             }
             if (capped >= MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC) {
-                // Late-FUEL window over: stop the clock; Go to summary is now unlocked.
+                // Late-FUEL window over: stop the clock; Proceed to Summary is now unlocked.
                 cancelTimer();
                 update(s -> s.isClockRunning = false);
                 AppExecutors.runBackground(this::saveSnapshotBlocking);
@@ -406,7 +459,6 @@ public class ScoutViewModel extends ViewModel {
                 s.competition, s.matchId, s.team != null ? s.team.name() : null, s.positionLabel, s.scouterName,
                 s.elapsedSec, System.currentTimeMillis(), s.isClockRunning,
                 s.stage.name(),
-                new HashMap<>(s.timeTotals), new HashMap<>(s.timeCounts),
                 fields, types
         );
         saved.autoFuelScored = s.autoFuelScored;
@@ -415,6 +467,13 @@ public class ScoutViewModel extends ViewModel {
         saved.autoExtraFuel = s.autoExtraFuel;
         saved.autoMalfunction = s.autoMalfunction;
         saved.autoOverStartEpochMs = s.autoOverStartEpochMs;
+        saved.preloadCount = s.preloadCount;
+        saved.onField = s.onField;
+        saved.teleopFuelScored = s.teleopFuelScored;
+        saved.teleopFuelMissed = s.teleopFuelMissed;
+        saved.defenseTotalMs = s.defenseTotalMs;
+        saved.defenseStartTeleopMs = s.defenseStartTeleopMs;
+        saved.disabled = s.disabled;
         matchStateStore.save(saved);
     }
 
@@ -437,7 +496,6 @@ public class ScoutViewModel extends ViewModel {
         }
 
         update(s -> { s.isSubmitting = true; s.submitError = null; });
-        calculateAverages();
 
         AppExecutors.runBackground(() -> {
             ScoutUiState s = state();
@@ -450,8 +508,8 @@ public class ScoutViewModel extends ViewModel {
                     s.team != null ? s.team.name() : null,
                     positionStr,
                     s.scouterName,
-                    boolOrDefault(d.get("preload"), false),
-                    boolOrDefault(d.get("on_field"), true),
+                    s.preloadCount != null ? s.preloadCount : 0,
+                    !Boolean.FALSE.equals(s.onField),
                     boolOrDefault(d.get("bump"), false),
                     boolOrDefault(d.get("trench"), false),
                     boolOrDefault(d.get("ground_intake"), false),
@@ -461,10 +519,10 @@ public class ScoutViewModel extends ViewModel {
                     parseIntOrDefault(d.get("alliance_auto_fuel_score"), 0),
                     parseIntOrDefault(d.get("alliance_teleop_fuel_score"), 0),
                     boolOrDefault(d.get("won_match"), false),
-                    doubleOrDefault(d.get("avg_intake"), 0.0),
-                    doubleOrDefault(d.get("avg_shoot"), 0.0),
-                    doubleOrDefault(d.get("total_shoot"), 0.0),
-                    doubleOrDefault(d.get("avg_defend"), 0.0)
+                    s.autoFuelScored, s.autoFuelMissed,
+                    s.autoLeave, s.autoExtraFuel, s.autoMalfunction,
+                    s.teleopFuelScored, s.teleopFuelMissed,
+                    (int) (s.defenseTotalMs / 1000L), s.disabled
             );
             String tableName = UPLOAD_TABLE;
 
@@ -508,40 +566,12 @@ public class ScoutViewModel extends ViewModel {
         onSuccess.run();
     }
 
-    // ── Averages ──────────────────────────────────────────────────────────────
-
-    private void calculateAverages() {
-        updateField("avg_intake", calcAvg("intake"));
-        updateField("avg_shoot", calcAvg("shoot"));
-        updateField("total_shoot", calcTotal("shoot"));
-        updateField("avg_defend", calcAvg("defend"));
-    }
-
-    private double calcAvg(String action) {
-        ScoutUiState s = state();
-        long totalMs = s.timeTotals.getOrDefault(action, 0L);
-        int totalCount = s.timeCounts.getOrDefault(action, 0);
-        if (totalCount == 0) return 0.0;
-        return ((long) ((totalMs / (double) totalCount / 1000.0) * 10)) / 10.0;
-    }
-
-    /** Total accumulated time (seconds) spent in the given action across the whole match. */
-    private double calcTotal(String action) {
-        ScoutUiState s = state();
-        long totalMs = s.timeTotals.getOrDefault(action, 0L);
-        return ((long) ((totalMs / 1000.0) * 10)) / 10.0;
-    }
-
     private static boolean boolOrDefault(Object v, boolean def) {
         return v instanceof Boolean ? (Boolean) v : def;
     }
 
     private static int intOrDefault(Object v, int def) {
         return v instanceof Integer ? (Integer) v : def;
-    }
-
-    private static double doubleOrDefault(Object v, double def) {
-        return v instanceof Double ? (Double) v : def;
     }
 
     private static int parseIntOrDefault(Object v, int def) {

@@ -2,43 +2,46 @@ package com.example.scoutingapp.ui.scout.components;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
 import com.example.scoutingapp.R;
 
-import java.util.ArrayList;
-import java.util.List;
-
+/**
+ * Start screen: FUEL preload (0-10) and On Field (Yes/No). Nothing is picked at first.
+ * ▶ starts the AUTO clock once both are answered and the robot is on the field. If On Field is
+ * No, ▶ is hidden and "Robot not on field: go to summary" appears instead, behind a warning.
+ */
 public class StartStageView {
 
-    public interface OnPlay {
-        void play(boolean preload, boolean onField);
+    public interface Callbacks {
+        void onPreload(int count);
+        void onOnField(boolean onField);
+        void onPlay();
+        void onNotOnFieldConfirmed();
     }
+
+    private static final int ACCENT = 0xFFEBB302;
+    private static final int GRAY = 0xFF6B6B6B;
 
     private final Context context;
     public final View root;
 
-    private Boolean preload;
-    private Boolean onField;
-
-    private final TextView btnYesPreload, btnNoPreload, btnYesOnField, btnNoOnField;
-    private final TextView btnPlay;
-
-    public StartStageView(Context context, ViewGroup container, String teamLabel, int matchId,
+    public StartStageView(Context context, ViewGroup container, String teamLabel, int teamDotColor, int matchId,
                            String positionLabel, String clockText, String scouterName,
-                           Boolean initialPreload, Boolean initialOnField, OnPlay onPlay) {
+                           Integer preloadCount, Boolean onField, Callbacks cb) {
         this.context = context;
         this.root = LayoutInflater.from(context).inflate(R.layout.stage_start, container, false);
-        this.preload = initialPreload;
-        this.onField = initialOnField;
 
         ((TextView) root.findViewById(R.id.tv_team_number)).setText(teamLabel);
+        root.findViewById(R.id.team_dot).setBackground(circle(teamDotColor));
 
         View scouterBadge = root.findViewById(R.id.badge_scouter);
         if (scouterName != null && !scouterName.trim().isEmpty()) {
@@ -49,80 +52,97 @@ public class StartStageView {
         }
 
         boolean isRed = positionLabel != null && positionLabel.toLowerCase().startsWith("red");
-        int allianceColor = isRed ? 0xFFDC143C : 0xFF1E90FF;
         TextView positionBadge = root.findViewById(R.id.tv_position_badge);
         positionBadge.setText(positionLabel);
-        positionBadge.setBackground(roundedDrawable(allianceColor, 8));
+        positionBadge.setBackground(rounded(isRed ? 0xFFDC143C : 0xFF1565C0, 8));
 
         ((TextView) root.findViewById(R.id.tv_match_badge)).setText("Quals " + matchId + " - Start");
         ((TextView) root.findViewById(R.id.tv_clock)).setText(clockText);
 
-        btnPlay = root.findViewById(R.id.btn_play);
+        boolean notOnField = Boolean.FALSE.equals(onField);
+        boolean ready = preloadCount != null && Boolean.TRUE.equals(onField);
+
+        // ▶ : hidden when the robot isn't on the field, grey until everything is answered.
+        TextView btnPlay = root.findViewById(R.id.btn_play);
+        btnPlay.setVisibility(notOnField ? View.INVISIBLE : View.VISIBLE);
+        btnPlay.setTextColor(ready ? Color.BLACK : 0xFF9E9E9E);
+        btnPlay.setBackground(rounded(ready ? ACCENT : GRAY, 8));
         btnPlay.setOnClickListener(v -> {
-            if (preload != null && onField != null) {
-                onPlay.play(preload, onField);
-            } else {
-                showValidationError();
-            }
+            if (ready) cb.onPlay();
+            else showMissing(preloadCount == null);
         });
 
-        View selectorPreload = root.findViewById(R.id.selector_preload);
-        ((TextView) selectorPreload.findViewById(R.id.selector_label)).setText("Fuel Preload");
-        btnYesPreload = selectorPreload.findViewById(R.id.btn_yes);
-        btnNoPreload = selectorPreload.findViewById(R.id.btn_no);
-        btnYesPreload.setOnClickListener(v -> { this.preload = true; refresh(); });
-        btnNoPreload.setOnClickListener(v -> { this.preload = false; refresh(); });
+        // Preload chips 0..10
+        View preloadGroup = root.findViewById(R.id.group_preload);
+        preloadGroup.setAlpha(notOnField ? 0.35f : 1f);
+        LinearLayout chips = root.findViewById(R.id.preload_chips);
+        float density = context.getResources().getDisplayMetrics().density;
+        for (int n = 0; n <= 10; n++) {
+            final int count = n;
+            boolean selected = preloadCount != null && preloadCount == n;
+            TextView chip = new TextView(context);
+            chip.setText(String.valueOf(n));
+            chip.setGravity(Gravity.CENTER);
+            chip.setTextSize(16);
+            chip.setTypeface(null, android.graphics.Typeface.BOLD);
+            chip.setTextColor(selected ? Color.BLACK : Color.WHITE);
+            chip.setBackground(rounded(selected ? ACCENT : GRAY, 8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.round(56 * density),
+                    LinearLayout.LayoutParams.MATCH_PARENT);
+            if (n > 0) lp.setMarginStart(Math.round(8 * density));
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> cb.onPreload(count));
+            chips.addView(chip);
+        }
 
+        // On Field Yes/No
         View selectorOnField = root.findViewById(R.id.selector_on_field);
         ((TextView) selectorOnField.findViewById(R.id.selector_label)).setText("On Field");
-        btnYesOnField = selectorOnField.findViewById(R.id.btn_yes);
-        btnNoOnField = selectorOnField.findViewById(R.id.btn_no);
-        btnYesOnField.setOnClickListener(v -> { this.onField = true; refresh(); });
-        btnNoOnField.setOnClickListener(v -> { this.onField = false; refresh(); });
+        TextView yes = selectorOnField.findViewById(R.id.btn_yes);
+        TextView no = selectorOnField.findViewById(R.id.btn_no);
+        styleOption(yes, Boolean.TRUE.equals(onField));
+        styleOption(no, notOnField);
+        yes.setOnClickListener(v -> cb.onOnField(true));
+        no.setOnClickListener(v -> cb.onOnField(false));
 
-        refresh();
+        // Not on field: go to summary, after a warning.
+        TextView btnNotOnField = root.findViewById(R.id.btn_not_on_field);
+        btnNotOnField.setVisibility(notOnField ? View.VISIBLE : View.GONE);
+        btnNotOnField.setOnClickListener(v -> new AlertDialog.Builder(context)
+                .setTitle("Are you sure this robot is not on the field?")
+                .setMessage("Match " + matchId + ", " + teamLabel + ". AUTO and TELEOP are skipped and you go straight to the summary.")
+                .setNegativeButton("No, go back", null)
+                .setPositiveButton("Yes, go to summary", (d, w) -> cb.onNotOnFieldConfirmed())
+                .show());
     }
 
-    private void refresh() {
-        updatePlayButton();
-        updateSelector(btnYesPreload, btnNoPreload, preload);
-        updateSelector(btnYesOnField, btnNoOnField, onField);
+    private void styleOption(TextView view, boolean selected) {
+        view.setBackground(rounded(selected ? ACCENT : GRAY, 8));
+        view.setTextColor(selected ? Color.BLACK : Color.WHITE);
     }
 
-    private void updatePlayButton() {
-        boolean bothSelected = preload != null && onField != null;
-        btnPlay.setTextColor(bothSelected ? Color.BLACK : 0xFF9E9E9E);
-        btnPlay.setBackground(roundedDrawable(bothSelected ? 0xFFEBB302 : 0xFF6B6B6B, 8));
+    private void showMissing(boolean preloadMissing) {
+        new AlertDialog.Builder(context)
+                .setTitle("Selection Required")
+                .setMessage(preloadMissing
+                        ? "Please pick the FUEL Preload and On Field before starting the match."
+                        : "Please pick On Field before starting the match.")
+                .setPositiveButton("OK", null)
+                .show();
     }
 
-    private void updateSelector(TextView yes, TextView no, Boolean value) {
-        int accent = 0xFFEBB302, gray = 0xFF6B6B6B;
-        boolean isYes = Boolean.TRUE.equals(value);
-        boolean isNo = Boolean.FALSE.equals(value);
-
-        yes.setBackground(roundedDrawable(isYes ? accent : gray, 8));
-        yes.setTextColor(isYes ? Color.BLACK : Color.WHITE);
-
-        no.setBackground(roundedDrawable(isNo ? accent : gray, 8));
-        no.setTextColor(isNo ? Color.BLACK : Color.WHITE);
-    }
-
-    private android.graphics.drawable.GradientDrawable roundedDrawable(int color, int radiusDp) {
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+    private GradientDrawable rounded(int color, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(radiusDp * context.getResources().getDisplayMetrics().density);
         return d;
     }
 
-    private void showValidationError() {
-        List<String> missing = new ArrayList<>();
-        if (preload == null) missing.add("Fuel Preload");
-        if (onField == null) missing.add("On Field");
-        new AlertDialog.Builder(context)
-                .setTitle("Selection Required")
-                .setMessage("Please select a value for " + String.join(" and ", missing) + " before starting the match.")
-                .setPositiveButton("OK", null)
-                .show();
+    private static GradientDrawable circle(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        return d;
     }
 
     private static String titleCase(String s) {

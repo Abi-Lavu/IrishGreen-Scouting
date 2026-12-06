@@ -19,6 +19,13 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
+            <View
+                android:id="@+id/team_dot"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_team_dot" />
+
             <TextView
                 android:id="@+id/tv_team_number"
                 android:layout_width="wrap_content"
@@ -83,6 +90,23 @@
             android:textColor="@android:color/white"
             android:textSize="32sp"
             android:textStyle="bold" />
+
+        <!-- Same as the current app: green button at the top right, shown once the TELEOP
+             clock hits 0:00. Locked (dimmed, with a countdown) for the 3 s late-FUEL window. -->
+        <com.google.android.material.button.MaterialButton
+            xmlns:app="http://schemas.android.com/apk/res-auto"
+            android:id="@+id/btn_proceed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="Proceed to Summary \u2192"
+            android:textColor="@android:color/white"
+            android:textStyle="bold"
+            android:textSize="15sp"
+            app:backgroundTint="#FF4CAF50"
+            app:cornerRadius="8dp"
+            app:textAllCaps="false"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- TELEOP phase bar: one block per phase, coloured by the HUB side to count.
@@ -95,40 +119,95 @@
         android:orientation="horizontal"
         android:visibility="gone" />
 
-    <FrameLayout
+    <!-- FUEL SCORED | field (+ TELEOP buttons) | FUEL MISSED -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginTop="16dp"
-        android:background="@drawable/bg_field_container">
+        android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="match_parent"
+        <include layout="@layout/counter_panel" android:id="@+id/panel_scored" />
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:src="@drawable/field_layout"
-            android:scaleType="fitCenter"
-            android:contentDescription="Field" />
-    </FrameLayout>
+            android:layout_weight="1"
+            android:layout_marginHorizontal="20dp"
+            android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/hold_timer_buttons_container"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:orientation="horizontal"
-        android:layout_marginTop="24dp" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_field_container"
+                android:padding="12dp">
 
-    <!-- Shown after the TELEOP clock hits 0:00. Disabled ("Go to summary in N s") for the
-         3 s late-FUEL window, then turns yellow. -->
-    <TextView
-        android:id="@+id/btn_proceed"
-        android:layout_width="440dp"
-        android:layout_height="64dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:text="Go to summary"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:src="@drawable/field_layout"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="Field" />
+            </FrameLayout>
+
+            <!-- TELEOP only: defense start/stop and robot disabled yes/no -->
+            <LinearLayout
+                android:id="@+id/row_teleop_toggles"
+                android:layout_width="match_parent"
+                android:layout_height="72dp"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/btn_defense"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="12dp"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_defense_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_defense_sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btn_disabled"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_disabled_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_disabled_sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="15sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <include layout="@layout/counter_panel" android:id="@+id/panel_missed" />
+    </LinearLayout>
 </LinearLayout>
