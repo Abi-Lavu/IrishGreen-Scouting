@@ -1,5 +1,6 @@
 package com.example.scoutingapp.ui.scout;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.FrameLayout;
 
@@ -12,6 +13,7 @@ import com.example.scoutingapp.R;
 import com.example.scoutingapp.data.config.Team;
 import com.example.scoutingapp.data.scout.MatchStateStore;
 import com.example.scoutingapp.data.scout.SavedMatchState;
+import com.example.scoutingapp.ui.home.HomeActivity;
 import com.example.scoutingapp.ui.scout.components.AutoOverOverlayView;
 import com.example.scoutingapp.ui.scout.components.MainScoutingStageView;
 import com.example.scoutingapp.ui.scout.components.StartStageView;
@@ -117,15 +119,12 @@ public class ScoutActivity extends AppCompatActivity {
             return;
         }
 
-        // Same treatment as the main scouting stage above: Summary hosts the fuel-percent
-        // SeekBar, and every field edit (including each tick of a slider drag) pushes a new
-        // uiState. If we tore down and reinflated the whole SummaryStageView (and its SeekBar)
-        // on every one of those emissions, an in-progress drag would have its View destroyed
-        // mid-gesture and the system would drop the rest of the touch stream - the slider would
-        // move a few points and then stop responding. So once we're in Summary, reuse the
-        // existing view and just refresh its fields in place instead of rebuilding it.
+        // Same treatment as the main scouting stage above: every summary edit (including each
+        // typed digit of the alliance FUEL score) pushes a new uiState. Rebuilding the view each
+        // time would reset the text fields' focus and keyboard, so once we're in Summary, reuse
+        // the existing view and just refresh its fields in place.
         if (state.stage == ScoutStage.Summary && lastRenderedStage == ScoutStage.Summary && currentSummaryView != null) {
-            currentSummaryView.render(summaryFieldsFrom(state));
+            currentSummaryView.render(state);
             lastRenderedStage = state.stage;
             return;
         }
@@ -173,23 +172,21 @@ public class ScoutActivity extends AppCompatActivity {
                 break;
             }
             case Summary: {
-                SummaryStageView.Fields fields = summaryFieldsFrom(state);
-
-                SummaryStageView view = new SummaryStageView(this, container, state.teamLabel(), state.matchId,
-                        state.positionLabel, fields, new SummaryStageView.Callbacks() {
-                    @Override public void onBumpChange(boolean v) { viewModel.updateField("bump", v); }
-                    @Override public void onTrenchChange(boolean v) { viewModel.updateField("trench", v); }
-                    @Override public void onGroundIntakeChange(boolean v) { viewModel.updateField("ground_intake", v); }
-                    @Override public void onStationChange(boolean v) { viewModel.updateField("station", v); }
-                    @Override public void onDriverSkillChange(int v) { viewModel.updateField("driver_skill", v); }
-                    @Override public void onFuelPercentChange(int v) {
-                        viewModel.updateField("fuel_percent", v);
-                        viewModel.updateField("fuel_percent_touched", true);
-                    }
-                    @Override public void onAutoFuelScoreChange(String v) { viewModel.updateField("alliance_auto_fuel_score", v); }
-                    @Override public void onTeleopFuelScoreChange(String v) { viewModel.updateField("alliance_teleop_fuel_score", v); }
-                    @Override public void onWonMatchChange(boolean v) { viewModel.updateField("won_match", v); }
-                    @Override public void onSubmit() { viewModel.submitData(ScoutActivity.this::finish); }
+                SummaryStageView view = new SummaryStageView(this, container, state, new SummaryStageView.Callbacks() {
+                    @Override public void onAdjustCount(ScoutViewModel.Count which, int delta) { viewModel.adjustCount(which, delta); }
+                    @Override public void onLeave(boolean v) { viewModel.editSummary(s -> s.autoLeave = v); }
+                    @Override public void onPark(boolean v) { viewModel.editSummary(s -> s.park = v); }
+                    @Override public void onConnectionAttempted(boolean v) { viewModel.setConnectionAttempted(v); }
+                    @Override public void onConnectionSucceeded(boolean v) { viewModel.setConnectionSucceeded(v); }
+                    @Override public void onBump(boolean v) { viewModel.editSummary(s -> s.bump = v); }
+                    @Override public void onTrench(boolean v) { viewModel.editSummary(s -> s.trench = v); }
+                    @Override public void onDriverSkill(int v) { viewModel.editSummary(s -> s.driverSkill = v); }
+                    @Override public void onDefenseRating(int v) { viewModel.editSummary(s -> s.defenseRating = v); }
+                    @Override public void onDriveTeamBehavior(int v) { viewModel.editSummary(s -> s.driveTeamBehavior = v); }
+                    @Override public void onAllianceAutoFuel(String v) { viewModel.editSummary(s -> s.allianceAutoFuel = v); }
+                    @Override public void onAllianceTeleopFuel(String v) { viewModel.editSummary(s -> s.allianceTeleopFuel = v); }
+                    @Override public void onMatchResult(MatchResult v) { viewModel.editSummary(s -> s.matchResult = v); }
+                    @Override public void onSubmit() { viewModel.submitData(ScoutActivity.this::goHomeAfterSubmit); }
                 });
                 container.addView(view.root);
                 currentSummaryView = view;
@@ -200,21 +197,13 @@ public class ScoutActivity extends AppCompatActivity {
         lastRenderedStage = state.stage;
     }
 
-    private static SummaryStageView.Fields summaryFieldsFrom(ScoutUiState state) {
-        SummaryStageView.Fields fields = new SummaryStageView.Fields();
-        fields.bump = boolField(state, "bump");
-        fields.trench = boolField(state, "trench");
-        fields.groundIntake = boolField(state, "ground_intake");
-        fields.station = boolField(state, "station");
-        fields.driverSkill = intField(state, "driver_skill", 3);
-        fields.fuelPercent = intField(state, "fuel_percent", 0);
-        fields.fuelPercentTouched = boolField(state, "fuel_percent_touched");
-        fields.allianceAutoFuelScore = stringField(state, "alliance_auto_fuel_score");
-        fields.allianceTeleopFuelScore = stringField(state, "alliance_teleop_fuel_score");
-        fields.wonMatch = state.data.get("won_match") instanceof Boolean ? (Boolean) state.data.get("won_match") : null;
-        fields.isSubmitting = state.isSubmitting;
-        fields.canSubmit = state.canSubmit();
-        return fields;
+    /** After a submit, go back to the home screen (the "Scout a match" landing page), closing
+     *  the match setup screen too so Back doesn't return to it. */
+    private void goHomeAfterSubmit() {
+        Intent home = new Intent(this, HomeActivity.class);
+        home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(home);
+        finish();
     }
 
     private static boolean isMainScoutingStage(ScoutStage stage) {
@@ -252,20 +241,5 @@ public class ScoutActivity extends AppCompatActivity {
             container.removeView(currentOverlay.root);
             currentOverlay = null;
         }
-    }
-
-    private static boolean boolField(ScoutUiState state, String key) {
-        Object v = state.data.get(key);
-        return v instanceof Boolean && (Boolean) v;
-    }
-
-    private static int intField(ScoutUiState state, String key, int def) {
-        Object v = state.data.get(key);
-        return v instanceof Integer ? (Integer) v : def;
-    }
-
-    private static String stringField(ScoutUiState state, String key) {
-        Object v = state.data.get(key);
-        return v instanceof String ? (String) v : "";
     }
 }

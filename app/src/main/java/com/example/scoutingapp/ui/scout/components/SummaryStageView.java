@@ -3,51 +3,55 @@ package com.example.scoutingapp.ui.scout.components;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import com.example.scoutingapp.R;
+import com.example.scoutingapp.ui.scout.MatchResult;
+import com.example.scoutingapp.ui.scout.ScoutUiState;
+import com.example.scoutingapp.ui.scout.ScoutViewModel.Count;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 
+/**
+ * Match summary. When the robot played: correct the FUEL counts and LEAVE, then answer the
+ * endgame, drove-through, rating, alliance FUEL score and match result questions. Nothing
+ * is pre-filled (except Defense effectiveness = N/A when no defense was timed), and every
+ * unanswered field shows its own "Required before submitting" hint, like the current app.
+ *
+ * When the robot was not on the field, only the alliance FUEL score and match result are asked.
+ */
 public class SummaryStageView {
 
-    /** Snapshot of the fields this stage edits, mirroring the composable's parameters. */
-    public static class Fields {
-        public boolean bump, trench, groundIntake, station;
-        public int driverSkill = 3;
-        public int fuelPercent = 0;
-        public boolean fuelPercentTouched = false;
-        public String allianceAutoFuelScore = "";
-        public String allianceTeleopFuelScore = "";
-        public Boolean wonMatch = null;
-        public boolean isSubmitting = false;
-        public boolean canSubmit = false;
-    }
-
     public interface Callbacks {
-        void onBumpChange(boolean v);
-        void onTrenchChange(boolean v);
-        void onGroundIntakeChange(boolean v);
-        void onStationChange(boolean v);
-        void onDriverSkillChange(int v);
-        void onFuelPercentChange(int v);
-        void onAutoFuelScoreChange(String v);
-        void onTeleopFuelScoreChange(String v);
-        void onWonMatchChange(boolean v);
+        void onAdjustCount(Count which, int delta);
+        void onLeave(boolean v);
+        void onPark(boolean v);
+        void onConnectionAttempted(boolean v);
+        void onConnectionSucceeded(boolean v);
+        void onBump(boolean v);
+        void onTrench(boolean v);
+        void onDriverSkill(int v);
+        /** 1-5, or ScoutUiState.DEFENSE_NA. */
+        void onDefenseRating(int v);
+        void onDriveTeamBehavior(int v);
+        void onAllianceAutoFuel(String v);
+        void onAllianceTeleopFuel(String v);
+        void onMatchResult(MatchResult v);
         void onSubmit();
     }
 
-    private static final int[] SKILL_COLORS = {0xFFDC143C, 0xFFB05A2A, 0xFFEBB302, 0xFF7CB342, 0xFF4CAF50};
+    private static final int[] RATING_COLORS = {0xFFDC143C, 0xFFB05A2A, 0xFFEBB302, 0xFF7CB342, 0xFF4CAF50};
+    private static final int ACCENT = 0xFFEBB302;
+    private static final int TOGGLE_GRAY = 0xFF6B6B6B;
     private static final int UNSELECTED = 0xFF555555;
     private static final int GREEN = 0xFF4CAF50;
     private static final int RED = 0xFFDC143C;
@@ -58,179 +62,250 @@ public class SummaryStageView {
     private final int allianceLight;
     private final Callbacks callbacks;
 
-    private final LinearLayout rowDriverSkill;
-    private final TextView checkTrenchLabel, checkBumpLabel, checkGroundLabel, checkStationLabel;
-    private final CheckBox checkTrenchBox, checkBumpBox, checkGroundBox, checkStationBox;
-    private final SeekBar seekFuelPercent;
-    private final TextView tvFuelPercent;
+    private final CountRow autoScored, autoMissed, teleopScored, teleopMissed;
+    private final YesNoRow leave, park, connAttempted, connSucceeded, bump, trench;
+    private final RatingCard driverSkill, defense, behavior;
     private final TextInputEditText etAutoFuel, etTeleopFuel;
-    private final TextView tvFuelTotal, tvFuelRequiredHint, tvFuelPercentRequiredHint;
-    private final TextView btnWonYes, btnWonNo, tvWonRequiredHint;
+    private final TextView tvFuelTotal, tvFuelHint;
+    private final TextView btnWin, btnLoss, btnTie, tvResultHint;
     private final MaterialButton btnSubmit;
     private final ProgressBar progressSubmitting;
     private final TextView tvSubmitLockedHint;
 
     private boolean suppressTextEvents = false;
 
-    public SummaryStageView(Context context, ViewGroup container, String teamLabel, int matchId,
-                             String positionLabel, Fields fields, Callbacks callbacks) {
+    public SummaryStageView(Context context, ViewGroup container, ScoutUiState state, Callbacks callbacks) {
         this.context = context;
         this.callbacks = callbacks;
         root = LayoutInflater.from(context).inflate(R.layout.stage_summary, container, false);
 
-        boolean isRed = positionLabel != null && positionLabel.toLowerCase().startsWith("red");
-        int allianceColor = isRed ? 0xFFDC143C : 0xFF1565C0;
+        String positionLabel = state.positionLabel != null ? state.positionLabel : "";
+        boolean isRed = positionLabel.toLowerCase().startsWith("red");
         allianceLight = isRed ? 0xFFFF5252 : 0xFF42A5F5;
 
-        root.findViewById(R.id.banner).setBackgroundColor(allianceColor);
+        root.findViewById(R.id.banner).setBackgroundColor(isRed ? 0xFFDC143C : 0xFF1565C0);
         ((TextView) root.findViewById(R.id.tv_position_label)).setText(positionLabel.toUpperCase());
-        ((TextView) root.findViewById(R.id.tv_team_banner)).setText(teamLabel);
-        ((TextView) root.findViewById(R.id.tv_quals_badge)).setText("QUALS " + matchId);
+        ((TextView) root.findViewById(R.id.tv_team_banner)).setText(state.teamLabel());
+        ((TextView) root.findViewById(R.id.tv_quals_badge)).setText("QUALS " + state.matchId);
+        int dotColor = state.team != null ? state.team.dotColor : 0xFF9E9E9E;
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(dotColor);
+        dot.setStroke(dp(2), 0xCCFFFFFF);
+        root.findViewById(R.id.team_dot).setBackground(dot);
 
-        rowDriverSkill = root.findViewById(R.id.row_driver_skill);
+        autoScored = new CountRow(R.id.count_auto_scored, "FUEL scored", Count.AUTO_SCORED);
+        autoMissed = new CountRow(R.id.count_auto_missed, "FUEL missed", Count.AUTO_MISSED);
+        teleopScored = new CountRow(R.id.count_teleop_scored, "FUEL scored", Count.TELEOP_SCORED);
+        teleopMissed = new CountRow(R.id.count_teleop_missed, "FUEL missed", Count.TELEOP_MISSED);
 
-        LinearLayout checkTrenchRow = root.findViewById(R.id.check_trench);
-        LinearLayout checkBumpRow = root.findViewById(R.id.check_bump);
-        LinearLayout checkGroundRow = root.findViewById(R.id.check_ground_intake);
-        LinearLayout checkStationRow = root.findViewById(R.id.check_station);
-        checkTrenchLabel = checkTrenchRow.findViewById(R.id.check_label);
-        checkTrenchBox = checkTrenchRow.findViewById(R.id.check_box);
-        checkBumpLabel = checkBumpRow.findViewById(R.id.check_label);
-        checkBumpBox = checkBumpRow.findViewById(R.id.check_box);
-        checkGroundLabel = checkGroundRow.findViewById(R.id.check_label);
-        checkGroundBox = checkGroundRow.findViewById(R.id.check_box);
-        checkStationLabel = checkStationRow.findViewById(R.id.check_label);
-        checkStationBox = checkStationRow.findViewById(R.id.check_box);
-        checkTrenchRow.setOnClickListener(v -> callbacks.onTrenchChange(!currentFields.trench));
-        checkBumpRow.setOnClickListener(v -> callbacks.onBumpChange(!currentFields.bump));
-        checkGroundRow.setOnClickListener(v -> callbacks.onGroundIntakeChange(!currentFields.groundIntake));
-        checkStationRow.setOnClickListener(v -> callbacks.onStationChange(!currentFields.station));
+        leave = new YesNoRow(R.id.q_leave, "LEAVE", callbacks::onLeave);
+        park = new YesNoRow(R.id.q_park, "PARK", callbacks::onPark);
+        connAttempted = new YesNoRow(R.id.q_connection_attempted, "Connection attempted", callbacks::onConnectionAttempted);
+        connSucceeded = new YesNoRow(R.id.q_connection_succeeded, "Connection succeeded", callbacks::onConnectionSucceeded);
+        bump = new YesNoRow(R.id.q_bump, "Over the bump", callbacks::onBump);
+        trench = new YesNoRow(R.id.q_trench, "Under the trench", callbacks::onTrench);
 
-        seekFuelPercent = root.findViewById(R.id.seek_fuel_percent);
-        tvFuelPercent = root.findViewById(R.id.tv_fuel_percent);
-        seekFuelPercent.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (fromUser) callbacks.onFuelPercentChange(progress);
-            }
-            @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) {}
-        });
+        driverSkill = new RatingCard(R.id.rating_driver_skill, "DRIVER SKILL", "Poor", "Excellent", false, callbacks::onDriverSkill);
+        defense = new RatingCard(R.id.rating_defense, "DEFENSE EFFECTIVENESS", "Not effective", "Shut them down", true, callbacks::onDefenseRating);
+        behavior = new RatingCard(R.id.rating_behavior, "DRIVE TEAM BEHAVIOR", "Poor sportsmanship", "Respectful", false, callbacks::onDriveTeamBehavior);
 
         etAutoFuel = root.findViewById(R.id.et_auto_fuel_score);
         etTeleopFuel = root.findViewById(R.id.et_teleop_fuel_score);
         tvFuelTotal = root.findViewById(R.id.tv_fuel_total);
-        tvFuelRequiredHint = root.findViewById(R.id.tv_fuel_required_hint);
-        tvFuelPercentRequiredHint = root.findViewById(R.id.tv_fuel_percent_required_hint);
+        tvFuelHint = root.findViewById(R.id.tv_fuel_required_hint);
+        etAutoFuel.addTextChangedListener(digitsOnlyWatcher(callbacks::onAllianceAutoFuel));
+        etTeleopFuel.addTextChangedListener(digitsOnlyWatcher(callbacks::onAllianceTeleopFuel));
 
-        etAutoFuel.addTextChangedListener(digitsOnlyWatcher(callbacks::onAutoFuelScoreChange));
-        etTeleopFuel.addTextChangedListener(digitsOnlyWatcher(callbacks::onTeleopFuelScoreChange));
-
-        btnWonYes = root.findViewById(R.id.btn_won_yes);
-        btnWonNo = root.findViewById(R.id.btn_won_no);
-        tvWonRequiredHint = root.findViewById(R.id.tv_won_required_hint);
-        btnWonYes.setOnClickListener(v -> callbacks.onWonMatchChange(true));
-        btnWonNo.setOnClickListener(v -> callbacks.onWonMatchChange(false));
+        btnWin = root.findViewById(R.id.btn_result_win);
+        btnLoss = root.findViewById(R.id.btn_result_loss);
+        btnTie = root.findViewById(R.id.btn_result_tie);
+        tvResultHint = root.findViewById(R.id.tv_result_required_hint);
+        btnWin.setOnClickListener(v -> callbacks.onMatchResult(MatchResult.WIN));
+        btnLoss.setOnClickListener(v -> callbacks.onMatchResult(MatchResult.LOSS));
+        btnTie.setOnClickListener(v -> callbacks.onMatchResult(MatchResult.TIE));
 
         btnSubmit = root.findViewById(R.id.btn_submit);
         progressSubmitting = root.findViewById(R.id.progress_submitting);
         tvSubmitLockedHint = root.findViewById(R.id.tv_submit_locked_hint);
         btnSubmit.setOnClickListener(v -> callbacks.onSubmit());
 
-        render(fields);
+        if (!state.robotPlayed()) {
+            // No-show: only the alliance FUEL score and match result, centred.
+            root.findViewById(R.id.col_left).setVisibility(View.GONE);
+            root.findViewById(R.id.col_middle).setVisibility(View.GONE);
+            View right = root.findViewById(R.id.col_right);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(420), ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(36);
+            right.setLayoutParams(lp);
+            ((LinearLayout) root.findViewById(R.id.summary_body)).setGravity(Gravity.CENTER_HORIZONTAL);
+            ((TextView) root.findViewById(R.id.tv_summary_title)).setText("MATCH SUMMARY · NOT ON FIELD");
+        }
+
+        render(state);
     }
 
-    private Fields currentFields = new Fields();
-
-    /** Call whenever the underlying data changes (rebuild from ScoutUiState). */
-    public void render(Fields f) {
-        this.currentFields = f;
-
-        rowDriverSkill.removeAllViews();
-        for (int i = 1; i <= 5; i++) {
-            boolean selected = i <= f.driverSkill;
-            int color = selected ? SKILL_COLORS[i - 1] : UNSELECTED;
-            TextView btn = pillButton(String.valueOf(i), color, selected ? Color.BLACK : TEXT_DIM, 22, true);
-            final int level = i;
-            btn.setOnClickListener(v -> callbacks.onDriverSkillChange(level));
-            rowDriverSkill.addView(btn);
+    /** Refresh every field from the current state (called on each state change). */
+    public void render(ScoutUiState s) {
+        if (s.robotPlayed()) {
+            autoScored.bind(s.autoFuelScored);
+            autoMissed.bind(s.autoFuelMissed);
+            teleopScored.bind(s.teleopFuelScored);
+            teleopMissed.bind(s.teleopFuelMissed);
+            leave.bind(s.autoLeave, false);
+            park.bind(s.park, false);
+            connAttempted.bind(s.connectionAttempted, false);
+            // "No" attempt locks Succeeded to No; switching back to Yes unlocks it.
+            connSucceeded.bind(s.effectiveConnectionSucceeded(), Boolean.FALSE.equals(s.connectionAttempted));
+            bump.bind(s.bump, false);
+            trench.bind(s.trench, false);
+            driverSkill.bind(s.driverSkill);
+            defense.bind(s.defenseRating);
+            behavior.bind(s.driveTeamBehavior);
         }
 
-        setCheckRow(checkTrenchLabel, checkTrenchBox, f.trench, "Under Trench");
-        setCheckRow(checkBumpLabel, checkBumpBox, f.bump, "Over Bump");
-        setCheckRow(checkGroundLabel, checkGroundBox, f.groundIntake, "Ground Pickup");
-        setCheckRow(checkStationLabel, checkStationBox, f.station, "Outpost / Station");
-
-        // Avoid re-asserting progress while the user has a finger on the thumb: render() runs
-        // synchronously off the same callback that reports drag progress, and calling
-        // setProgress mid-gesture (even to the same value) can fight the framework's own touch
-        // handling on some devices.
-        if (!seekFuelPercent.isPressed() && seekFuelPercent.getProgress() != f.fuelPercent) {
-            seekFuelPercent.setProgress(f.fuelPercent);
-        }
-        tvFuelPercent.setText(f.fuelPercent + "%");
-
-        boolean fuelPercentMissing = !f.fuelPercentTouched && !f.canSubmit;
-        tvFuelPercentRequiredHint.setVisibility(fuelPercentMissing ? View.VISIBLE : View.GONE);
-
-        setTextIfDifferent(etAutoFuel, f.allianceAutoFuelScore);
-        setTextIfDifferent(etTeleopFuel, f.allianceTeleopFuelScore);
-
-        int autoVal = parseIntOrZero(f.allianceAutoFuelScore);
-        int teleopVal = parseIntOrZero(f.allianceTeleopFuelScore);
-        tvFuelTotal.setText((autoVal + teleopVal) + " pts");
+        setTextIfDifferent(etAutoFuel, s.allianceAutoFuel);
+        setTextIfDifferent(etTeleopFuel, s.allianceTeleopFuel);
+        tvFuelTotal.setText((parseIntOrZero(s.allianceAutoFuel) + parseIntOrZero(s.allianceTeleopFuel)) + " pts");
         tvFuelTotal.setTextColor(allianceLight);
+        tvFuelHint.setVisibility(s.allianceFuelFilled() ? View.GONE : View.VISIBLE);
 
-        boolean autoMissing = (f.allianceAutoFuelScore == null || f.allianceAutoFuelScore.isEmpty()) && !f.canSubmit;
-        boolean teleopMissing = (f.allianceTeleopFuelScore == null || f.allianceTeleopFuelScore.isEmpty()) && !f.canSubmit;
-        tvFuelRequiredHint.setVisibility((autoMissing || teleopMissing) ? View.VISIBLE : View.GONE);
+        styleResult(btnWin, s.matchResult == MatchResult.WIN, GREEN, Color.BLACK);
+        styleResult(btnLoss, s.matchResult == MatchResult.LOSS, RED, Color.WHITE);
+        styleResult(btnTie, s.matchResult == MatchResult.TIE, ACCENT, Color.BLACK);
+        tvResultHint.setVisibility(s.matchResult == null ? View.VISIBLE : View.GONE);
 
-        boolean yesSelected = Boolean.TRUE.equals(f.wonMatch);
-        boolean noSelected = Boolean.FALSE.equals(f.wonMatch);
-        styleWonButton(btnWonYes, yesSelected, GREEN, Color.BLACK);
-        styleWonButton(btnWonNo, noSelected, RED, Color.WHITE);
-        tvWonRequiredHint.setVisibility((f.wonMatch == null && !f.canSubmit) ? View.VISIBLE : View.GONE);
-
-        btnSubmit.setEnabled(!f.isSubmitting && f.canSubmit);
-        btnSubmit.setText(f.isSubmitting ? "Submitting..." : "Submit Match Data");
-        progressSubmitting.setVisibility(f.isSubmitting ? View.VISIBLE : View.GONE);
-        tvSubmitLockedHint.setVisibility((!f.canSubmit && !f.isSubmitting) ? View.VISIBLE : View.GONE);
+        boolean canSubmit = s.canSubmit();
+        btnSubmit.setEnabled(!s.isSubmitting && canSubmit);
+        btnSubmit.setText(s.isSubmitting ? "Submitting..." : "Submit Match Data");
+        progressSubmitting.setVisibility(s.isSubmitting ? View.VISIBLE : View.GONE);
+        tvSubmitLockedHint.setVisibility((!canSubmit && !s.isSubmitting) ? View.VISIBLE : View.GONE);
     }
 
-    private void setCheckRow(TextView label, CheckBox box, boolean checked, String text) {
-        label.setText(text);
-        label.setTextColor(checked ? Color.WHITE : TEXT_DIM);
-        label.setTypeface(null, checked ? Typeface.BOLD : Typeface.NORMAL);
-        box.setChecked(checked);
-        ((View) label.getParent()).setBackgroundColor(checked ? withAlpha(allianceLight, 46) : 0xFF3A3A3A);
+    // ── Rows ──────────────────────────────────────────────────────────────────
+
+    private class CountRow {
+        final TextView value;
+
+        CountRow(int id, String label, Count which) {
+            View row = root.findViewById(id);
+            ((TextView) row.findViewById(R.id.count_label)).setText(label);
+            value = row.findViewById(R.id.count_value);
+            row.findViewById(R.id.count_minus).setOnClickListener(v -> callbacks.onAdjustCount(which, -1));
+            row.findViewById(R.id.count_plus).setOnClickListener(v -> callbacks.onAdjustCount(which, 1));
+        }
+
+        void bind(int count) {
+            value.setText(String.valueOf(count));
+        }
     }
 
-    private void styleWonButton(TextView btn, boolean selected, int selectedColor, int textColorWhenSelected) {
-        btn.setBackgroundColor(selected ? selectedColor : UNSELECTED);
+    private class YesNoRow {
+        final View row;
+        final TextView yes, no, hint;
+        boolean locked = false;
+
+        YesNoRow(int id, String label, java.util.function.Consumer<Boolean> onPick) {
+            View holder = root.findViewById(id);
+            row = holder.findViewById(R.id.yn_row);
+            ((TextView) holder.findViewById(R.id.yn_label)).setText(label);
+            yes = holder.findViewById(R.id.yn_yes);
+            no = holder.findViewById(R.id.yn_no);
+            hint = holder.findViewById(R.id.yn_hint);
+            yes.setOnClickListener(v -> { if (!locked) onPick.accept(true); });
+            no.setOnClickListener(v -> { if (!locked) onPick.accept(false); });
+        }
+
+        void bind(Boolean value, boolean locked) {
+            this.locked = locked;
+            styleToggle(yes, Boolean.TRUE.equals(value));
+            styleToggle(no, Boolean.FALSE.equals(value));
+            row.setAlpha(locked ? 0.4f : 1f);
+            hint.setVisibility(value == null && !locked ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private class RatingCard {
+        final LinearLayout buttons;
+        final TextView hint;
+        final boolean withNa;
+        final java.util.function.IntConsumer onPick;
+
+        RatingCard(int id, String title, String low, String high, boolean withNa, java.util.function.IntConsumer onPick) {
+            View holder = root.findViewById(id);
+            ((TextView) holder.findViewById(R.id.rating_title)).setText(title);
+            ((TextView) holder.findViewById(R.id.rating_low)).setText(low);
+            ((TextView) holder.findViewById(R.id.rating_high)).setText(high);
+            buttons = holder.findViewById(R.id.rating_row);
+            hint = holder.findViewById(R.id.rating_hint);
+            this.withNa = withNa;
+            this.onPick = onPick;
+        }
+
+        void bind(Integer value) {
+            buttons.removeAllViews();
+            if (withNa) {
+                // N/A sits to the left of 1.
+                boolean na = value != null && value == ScoutUiState.DEFENSE_NA;
+                TextView btn = pill("N/A", na ? ACCENT : UNSELECTED, na ? Color.BLACK : TEXT_DIM, 18, 1.3f);
+                btn.setOnClickListener(v -> onPick.accept(ScoutUiState.DEFENSE_NA));
+                buttons.addView(btn);
+            }
+            for (int i = 1; i <= 5; i++) {
+                boolean on = value != null && value != ScoutUiState.DEFENSE_NA && i <= value;
+                TextView btn = pill(String.valueOf(i), on ? RATING_COLORS[i - 1] : UNSELECTED,
+                        on ? Color.BLACK : TEXT_DIM, 22, 1f);
+                final int level = i;
+                btn.setOnClickListener(v -> onPick.accept(level));
+                buttons.addView(btn);
+            }
+            hint.setVisibility(value == null ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    // ── Styling helpers ───────────────────────────────────────────────────────
+
+    private void styleToggle(TextView view, boolean selected) {
+        view.setBackground(rounded(selected ? ACCENT : TOGGLE_GRAY, 8));
+        view.setTextColor(selected ? Color.BLACK : Color.WHITE);
+    }
+
+    private void styleResult(TextView btn, boolean selected, int selectedColor, int textColorWhenSelected) {
+        btn.setBackground(rounded(selected ? selectedColor : UNSELECTED, 8));
         btn.setTextColor(selected ? textColorWhenSelected : TEXT_DIM);
     }
 
-    private TextView pillButton(String text, int bgColor, int textColor, float textSize, boolean bold) {
+    private TextView pill(String text, int bgColor, int textColor, float textSize, float weight) {
         TextView tv = new TextView(context);
         tv.setText(text);
         tv.setGravity(Gravity.CENTER);
         tv.setTextColor(textColor);
         tv.setTextSize(textSize);
-        if (bold) tv.setTypeface(null, Typeface.BOLD);
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(bgColor);
-        bg.setCornerRadius(8 * context.getResources().getDisplayMetrics().density);
-        tv.setBackground(bg);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        params.setMarginEnd(Math.round(6 * context.getResources().getDisplayMetrics().density));
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setBackground(rounded(bgColor, 8));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight);
+        params.setMarginEnd(dp(6));
         tv.setLayoutParams(params);
         return tv;
     }
 
+    private GradientDrawable rounded(int color, int radiusDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(radiusDp));
+        return bg;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * context.getResources().getDisplayMetrics().density);
+    }
+
     private void setTextIfDifferent(TextInputEditText et, String value) {
-        if (!et.getText().toString().equals(value)) {
+        String v = value != null ? value : "";
+        if (!et.getText().toString().equals(v)) {
             suppressTextEvents = true;
-            et.setText(value);
-            et.setSelection(value.length());
+            et.setText(v);
+            et.setSelection(v.length());
             suppressTextEvents = false;
         }
     }
@@ -249,9 +324,5 @@ public class SummaryStageView {
 
     private static int parseIntOrZero(String s) {
         try { return Integer.parseInt(s); } catch (Exception e) { return 0; }
-    }
-
-    private static int withAlpha(int color, int alpha) {
-        return (alpha << 24) | (color & 0x00FFFFFF);
     }
 }

@@ -1,7 +1,5 @@
 package com.example.scoutingapp.data.scout;
 
-import java.util.Map;
-
 /**
  * Fully serializable snapshot of an in-progress scouting session.
  * Persisted to SharedPreferences (as JSON) so it survives process death.
@@ -11,8 +9,8 @@ import java.util.Map;
  * elapsedSec counts from the start of the clock the stage belongs to (AUTO or TELEOP).
  */
 public class SavedMatchState {
-    /** Drafts from older formats (before the step 7 scouting screens) are discarded. */
-    public static final int CURRENT_FORMAT = 3;
+    /** Drafts from older formats (before the step 8 summary) are discarded. */
+    public static final int CURRENT_FORMAT = 4;
     public int formatVersion;
 
     public String competition;
@@ -49,9 +47,20 @@ public class SavedMatchState {
     public long defenseStartTeleopMs = -1L;
     public boolean disabled;
 
-    // data map - serialized as strings to avoid dynamic-type serialization issues
-    public Map<String, String> dataFields;
-    public Map<String, String> dataTypes; // "bool" | "int" | "double" | "string" | "null"
+    // Summary (null / "" = not answered yet)
+    public Boolean park;
+    public Boolean connectionAttempted;
+    public Boolean connectionSucceeded;
+    public Boolean bump;
+    public Boolean trench;
+    public Integer driverSkill;
+    /** 1-5, or 0 for N/A. */
+    public Integer defenseRating;
+    public Integer driveTeamBehavior;
+    public String allianceAutoFuel;
+    public String allianceTeleopFuel;
+    /** MatchResult enum name, e.g. "WIN". */
+    public String matchResult;
 
     public SavedMatchState() {
         // no-arg constructor for Gson-style deserialization
@@ -59,8 +68,7 @@ public class SavedMatchState {
 
     public SavedMatchState(String competition, int matchId, String teamName, String positionLabel,
                             String scouterName, int elapsedSec, long exitEpochMs, boolean clockWasRunning,
-                            String stageName,
-                            Map<String, String> dataFields, Map<String, String> dataTypes) {
+                            String stageName) {
         this.competition = competition;
         this.matchId = matchId;
         this.teamName = teamName;
@@ -71,8 +79,6 @@ public class SavedMatchState {
         this.clockWasRunning = clockWasRunning;
         this.stageName = stageName;
         this.formatVersion = CURRENT_FORMAT;
-        this.dataFields = dataFields;
-        this.dataTypes = dataTypes;
     }
 
     /** Approximate field-timer seconds left, for the home screen's resume dialog. */

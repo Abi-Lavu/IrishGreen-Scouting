@@ -18,8 +18,6 @@ import com.example.scoutingapp.data.supabase.PostgrestClient;
 import com.example.scoutingapp.sync.SyncManager;
 import com.example.scoutingapp.util.AppExecutors;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -78,17 +76,6 @@ public class ScoutViewModel extends ViewModel {
         s.deviceAlliance = Alliance.fromLabel(positionLabel);
         s.scouterName = scouterName != null ? scouterName : "";
         s.stage = ScoutStage.Start;
-        s.data = new HashMap<>();
-        s.data.put("bump", false);
-        s.data.put("trench", false);
-        s.data.put("ground_intake", false);
-        s.data.put("station", false);
-        s.data.put("driver_skill", 3);
-        s.data.put("fuel_percent", 0);
-        s.data.put("alliance_auto_fuel_score", "");
-        s.data.put("alliance_teleop_fuel_score", "");
-        s.data.put("won_match", null);
-        s.data.put("fuel_percent_touched", false);
 
         _uiState.setValue(s);
         Log.d("ScoutVM", "initialized: match=" + matchId + " team=" + team + " scouter=" + scouterName);
@@ -101,30 +88,6 @@ public class ScoutViewModel extends ViewModel {
         Log.d("ScoutVM", "restoring scouterName=" + saved.scouterName);
         cancelTimer();
         cancelPeriodicSave();
-
-        Map<String, Object> data = new HashMap<>();
-        if (saved.dataFields != null) {
-            for (Map.Entry<String, String> e : saved.dataFields.entrySet()) {
-                String key = e.getKey();
-                String strVal = e.getValue();
-                String type = saved.dataTypes != null ? saved.dataTypes.get(key) : null;
-                Object value = null;
-                if (type != null && strVal != null) {
-                    switch (type) {
-                        case "bool": value = Boolean.parseBoolean(strVal); break;
-                        case "int":
-                            try { value = Integer.parseInt(strVal); } catch (NumberFormatException ignored) {}
-                            break;
-                        case "double":
-                            try { value = Double.parseDouble(strVal); } catch (NumberFormatException ignored) {}
-                            break;
-                        case "string": value = strVal; break;
-                        default: value = null;
-                    }
-                }
-                data.put(key, value);
-            }
-        }
 
         ScoutStage stage = stageFromName(saved.stageName);
         int elapsed = saved.elapsedSec;
@@ -154,7 +117,6 @@ public class ScoutViewModel extends ViewModel {
         s.positionLabel = saved.positionLabel;
         s.deviceAlliance = Alliance.fromLabel(saved.positionLabel);
         s.stage = stage;
-        s.data = data;
         s.isClockRunning = running;
         s.elapsedSec = elapsed;
         s.autoFuelScored = Math.max(0, saved.autoFuelScored);
@@ -170,6 +132,17 @@ public class ScoutViewModel extends ViewModel {
         s.defenseTotalMs = Math.max(0L, saved.defenseTotalMs);
         s.defenseStartTeleopMs = saved.defenseStartTeleopMs;
         s.disabled = saved.disabled;
+        s.park = saved.park;
+        s.connectionAttempted = saved.connectionAttempted;
+        s.connectionSucceeded = saved.connectionSucceeded;
+        s.bump = saved.bump;
+        s.trench = saved.trench;
+        s.driverSkill = saved.driverSkill;
+        s.defenseRating = saved.defenseRating;
+        s.driveTeamBehavior = saved.driveTeamBehavior;
+        s.allianceAutoFuel = saved.allianceAutoFuel != null ? saved.allianceAutoFuel : "";
+        s.allianceTeleopFuel = saved.allianceTeleopFuel != null ? saved.allianceTeleopFuel : "";
+        s.matchResult = MatchResult.fromName(saved.matchResult);
         if (MatchClock.isTeleopStage(stage) && !running) {
             // The TELEOP clock has finished: close any open defense stretch at 0:00.
             stopDefense(s, MatchClock.TELEOP_SEC * 1000L);
@@ -186,11 +159,6 @@ public class ScoutViewModel extends ViewModel {
     }
 
     // ── Mutations ─────────────────────────────────────────────────────────────
-
-    public void updateField(String field, Object value) {
-        update(s -> s.data.put(field, value));
-        AppExecutors.runBackground(this::saveSnapshotBlocking);
-    }
 
     public void setStage(ScoutStage stage) {
         update(s -> s.stage = stage);
@@ -348,8 +316,52 @@ public class ScoutViewModel extends ViewModel {
     public void goToSummary() {
         if (!canGoToSummary()) return;
         cancelTimer();
-        update(s -> { s.stage = ScoutStage.Summary; s.isClockRunning = false; });
+        update(s -> {
+            s.stage = ScoutStage.Summary;
+            s.isClockRunning = false;
+            // Defense timer never used: N/A starts selected (the scout can still change it).
+            if (s.defenseRating == null && s.defenseTotalMs == 0L) s.defenseRating = ScoutUiState.DEFENSE_NA;
+        });
         AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    // ── Summary ───────────────────────────────────────────────────────────────
+
+    /** Which count the summary's -/+ buttons change. */
+    public enum Count { AUTO_SCORED, AUTO_MISSED, TELEOP_SCORED, TELEOP_MISSED }
+
+    /** Summary correction of a FUEL count. Counts never go below 0. */
+    public void adjustCount(Count which, int delta) {
+        if (state().stage != ScoutStage.Summary) return;
+        update(s -> {
+            switch (which) {
+                case AUTO_SCORED: s.autoFuelScored = Math.max(0, s.autoFuelScored + delta); break;
+                case AUTO_MISSED: s.autoFuelMissed = Math.max(0, s.autoFuelMissed + delta); break;
+                case TELEOP_SCORED: s.teleopFuelScored = Math.max(0, s.teleopFuelScored + delta); break;
+                case TELEOP_MISSED: s.teleopFuelMissed = Math.max(0, s.teleopFuelMissed + delta); break;
+            }
+        });
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    /** Applies a summary answer and saves the draft. */
+    public void editSummary(java.util.function.Consumer<ScoutUiState> change) {
+        update(change);
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    /** Changing "Connection attempted" clears "Connection succeeded", so after No -> Yes it
+     *  must be answered again. */
+    public void setConnectionAttempted(boolean v) {
+        editSummary(s -> {
+            if (!Boolean.valueOf(v).equals(s.connectionAttempted)) s.connectionSucceeded = null;
+            s.connectionAttempted = v;
+        });
+    }
+
+    public void setConnectionSucceeded(boolean v) {
+        if (!Boolean.TRUE.equals(state().connectionAttempted)) return; // locked to No
+        editSummary(s -> s.connectionSucceeded = v);
     }
 
     public String formatClock() {
@@ -443,23 +455,10 @@ public class ScoutViewModel extends ViewModel {
     /** Runs on a background thread (called from the scheduler or AppExecutors.runBackground). */
     private void saveSnapshotBlocking() {
         ScoutUiState s = state();
-        Map<String, String> fields = new HashMap<>();
-        Map<String, String> types = new HashMap<>();
-        for (Map.Entry<String, Object> e : s.data.entrySet()) {
-            Object value = e.getValue();
-            String key = e.getKey();
-            if (value == null) { fields.put(key, null); types.put(key, "null"); }
-            else if (value instanceof Boolean) { fields.put(key, value.toString()); types.put(key, "bool"); }
-            else if (value instanceof Integer) { fields.put(key, value.toString()); types.put(key, "int"); }
-            else if (value instanceof Double) { fields.put(key, value.toString()); types.put(key, "double"); }
-            else { fields.put(key, value.toString()); types.put(key, "string"); }
-        }
-
         SavedMatchState saved = new SavedMatchState(
                 s.competition, s.matchId, s.team != null ? s.team.name() : null, s.positionLabel, s.scouterName,
                 s.elapsedSec, System.currentTimeMillis(), s.isClockRunning,
-                s.stage.name(),
-                fields, types
+                s.stage.name()
         );
         saved.autoFuelScored = s.autoFuelScored;
         saved.autoFuelMissed = s.autoFuelMissed;
@@ -474,6 +473,17 @@ public class ScoutViewModel extends ViewModel {
         saved.defenseTotalMs = s.defenseTotalMs;
         saved.defenseStartTeleopMs = s.defenseStartTeleopMs;
         saved.disabled = s.disabled;
+        saved.park = s.park;
+        saved.connectionAttempted = s.connectionAttempted;
+        saved.connectionSucceeded = s.connectionSucceeded;
+        saved.bump = s.bump;
+        saved.trench = s.trench;
+        saved.driverSkill = s.driverSkill;
+        saved.defenseRating = s.defenseRating;
+        saved.driveTeamBehavior = s.driveTeamBehavior;
+        saved.allianceAutoFuel = s.allianceAutoFuel;
+        saved.allianceTeleopFuel = s.allianceTeleopFuel;
+        saved.matchResult = s.matchResult != null ? s.matchResult.name() : null;
         matchStateStore.save(saved);
     }
 
@@ -491,7 +501,7 @@ public class ScoutViewModel extends ViewModel {
     public void submitData(OnSuccess onSuccess) {
         ScoutUiState current = state();
         if (!current.canSubmit()) {
-            update(s -> s.submitError = "Please fill in Won Match and Alliance Fuel Score before submitting.");
+            update(s -> s.submitError = "Please answer every question before submitting.");
             return;
         }
 
@@ -499,31 +509,10 @@ public class ScoutViewModel extends ViewModel {
 
         AppExecutors.runBackground(() -> {
             ScoutUiState s = state();
-            Map<String, Object> d = s.data;
             // BUILT has no driver-station slots; until step 9 replaces this field, send the alliance.
             String positionStr = s.deviceAlliance != null ? s.deviceAlliance.name().toLowerCase() : "";
 
-            ScoutDataPayload payload = new ScoutDataPayload(
-                    s.matchId,
-                    s.team != null ? s.team.name() : null,
-                    positionStr,
-                    s.scouterName,
-                    s.preloadCount != null ? s.preloadCount : 0,
-                    !Boolean.FALSE.equals(s.onField),
-                    boolOrDefault(d.get("bump"), false),
-                    boolOrDefault(d.get("trench"), false),
-                    boolOrDefault(d.get("ground_intake"), false),
-                    boolOrDefault(d.get("station"), false),
-                    intOrDefault(d.get("driver_skill"), 3),
-                    intOrDefault(d.get("fuel_percent"), 0),
-                    parseIntOrDefault(d.get("alliance_auto_fuel_score"), 0),
-                    parseIntOrDefault(d.get("alliance_teleop_fuel_score"), 0),
-                    boolOrDefault(d.get("won_match"), false),
-                    s.autoFuelScored, s.autoFuelMissed,
-                    s.autoLeave, s.autoExtraFuel, s.autoMalfunction,
-                    s.teleopFuelScored, s.teleopFuelMissed,
-                    (int) (s.defenseTotalMs / 1000L), s.disabled
-            );
+            ScoutDataPayload payload = ScoutDataPayload.from(s, positionStr);
             String tableName = UPLOAD_TABLE;
 
             // Offline-first: the match is queued to disk before anything else, so it is never
@@ -564,21 +553,6 @@ public class ScoutViewModel extends ViewModel {
 
         update(st -> { st.isSubmitting = false; st.submitSuccess = true; });
         onSuccess.run();
-    }
-
-    private static boolean boolOrDefault(Object v, boolean def) {
-        return v instanceof Boolean ? (Boolean) v : def;
-    }
-
-    private static int intOrDefault(Object v, int def) {
-        return v instanceof Integer ? (Integer) v : def;
-    }
-
-    private static int parseIntOrDefault(Object v, int def) {
-        if (v instanceof String) {
-            try { return Integer.parseInt((String) v); } catch (NumberFormatException ignored) {}
-        }
-        return def;
     }
 
     @Override

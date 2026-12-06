@@ -10,4 +10,33 @@
         <item name="android:windowBackground">@color/scaffold_bg</item>
         <item name="android:textColorPrimary">@color/text</item>
     </style>
+    <!-- Summary screen (yellow section title, grey card, red "required" hint) -->
+    <style name="SummarySectionTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.1</item>
+        <item name="android:layout_marginBottom">8dp</item>
+    </style>
+
+    <style name="SummaryCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_card_12</item>
+        <item name="android:padding">14dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+    </style>
+
+    <style name="SummaryHint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:text">Required before submitting</item>
+        <item name="android:textColor">@color/error_red</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:visibility">gone</item>
+    </style>
 </resources>

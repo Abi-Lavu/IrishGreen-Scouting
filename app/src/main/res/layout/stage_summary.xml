@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Match summary. Three columns when the robot played:
+      left   = check your counts (the only match data that can be edited here) + drove through
+      middle = endgame + driver skill / defense effectiveness / drive team behavior
+      right  = alliance FUEL score + match result + submit
+    When the robot was not on the field, only the right column is shown, centred.
+-->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -27,9 +34,15 @@
                 android:textSize="16sp"
                 android:letterSpacing="0.2" />
 
-            <TextView
+            <View
                 android:layout_width="24dp"
-                android:layout_height="wrap_content" />
+                android:layout_height="1dp" />
+
+            <View
+                android:id="@+id/team_dot"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="10dp" />
 
             <TextView
                 android:id="@+id/tv_team_banner"
@@ -39,9 +52,9 @@
                 android:textStyle="bold"
                 android:textSize="26sp" />
 
-            <TextView
+            <View
                 android:layout_width="24dp"
-                android:layout_height="wrap_content" />
+                android:layout_height="1dp" />
 
             <TextView
                 android:id="@+id/tv_quals_badge"
@@ -54,11 +67,12 @@
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="4dp" />
 
-            <TextView
+            <View
                 android:layout_width="24dp"
-                android:layout_height="wrap_content" />
+                android:layout_height="1dp" />
 
             <TextView
+                android:id="@+id/tv_summary_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="MATCH SUMMARY"
@@ -68,109 +82,71 @@
                 android:letterSpacing="0.15" />
         </LinearLayout>
 
-        <!-- Three-column body -->
+        <!-- Body -->
         <LinearLayout
+            android:id="@+id/summary_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:padding="12dp"
             android:baselineAligned="false">
 
-            <!-- LEFT: Driver Skill -->
+            <!-- LEFT: check your counts + drove through -->
             <LinearLayout
+                android:id="@+id/col_left"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:layout_marginEnd="6dp">
 
-                <include layout="@layout/section_card_header" android:id="@+id/card_driver_skill" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card_12"
-                    android:padding="14dp"
-                    android:layout_marginTop="-1dp"
-                    android:layout_marginBottom="12dp">
+                <TextView
+                    style="@style/SummarySectionTitle"
+                    android:text="CHECK YOUR COUNTS" />
 
-                    <LinearLayout
-                        android:id="@+id/row_driver_skill"
-                        android:layout_width="match_parent"
-                        android:layout_height="52dp"
-                        android:orientation="horizontal" />
+                <LinearLayout style="@style/SummaryCard"
+                    android:paddingTop="10dp">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="6dp">
+                        android:text="AUTO"
+                        android:textColor="@color/text_dim"
+                        android:textStyle="bold"
+                        android:textSize="12sp" />
 
-                        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                            android:text="Poor" android:textColor="@color/text_dim" android:textSize="11sp" />
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:text="Excellent" android:textColor="@color/text_dim" android:textSize="11sp" />
-                    </LinearLayout>
+                    <include layout="@layout/row_summary_counter" android:id="@+id/count_auto_scored" />
+                    <include layout="@layout/row_summary_counter" android:id="@+id/count_auto_missed" />
+                    <include layout="@layout/row_summary_yes_no" android:id="@+id/q_leave" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="TELEOP"
+                        android:textColor="@color/text_dim"
+                        android:textStyle="bold"
+                        android:textSize="12sp" />
+
+                    <include layout="@layout/row_summary_counter" android:id="@+id/count_teleop_scored" />
+                    <include layout="@layout/row_summary_counter" android:id="@+id/count_teleop_missed" />
                 </LinearLayout>
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="FUEL CONTRIBUTION"
-                    android:textColor="@color/accent"
-                    android:textStyle="bold"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.1"
-                    android:layout_marginBottom="8dp" />
+                    style="@style/SummarySectionTitle"
+                    android:text="DROVE THROUGH" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card_12"
-                    android:padding="14dp">
+                <LinearLayout style="@style/SummaryCard"
+                    android:paddingTop="6dp">
 
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Est. % of alliance fuel scored by this robot"
-                        android:textColor="@color/text_dim"
-                        android:textSize="12sp" />
-
-                    <SeekBar
-                        android:id="@+id/seek_fuel_percent"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:paddingVertical="14dp"
-                        android:splitTrack="false"
-                        android:progressDrawable="@drawable/seekbar_track_fuel"
-                        android:thumb="@drawable/seekbar_thumb_fuel"
-                        android:max="100" />
-
-                    <TextView
-                        android:id="@+id/tv_fuel_percent"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:textColor="@color/text"
-                        android:textStyle="bold"
-                        android:textSize="20sp" />
-
-                    <TextView
-                        android:id="@+id/tv_fuel_percent_required_hint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Drag the slider at least once before submitting"
-                        android:textColor="@color/error_red"
-                        android:textSize="11sp"
-                        android:layout_marginTop="4dp"
-                        android:visibility="gone" />
+                    <include layout="@layout/row_summary_yes_no" android:id="@+id/q_bump" />
+                    <include layout="@layout/row_summary_yes_no" android:id="@+id/q_trench" />
                 </LinearLayout>
-
             </LinearLayout>
 
-            <!-- CENTER: Robot capabilities -->
+            <!-- MIDDLE: endgame + ratings -->
             <LinearLayout
+                android:id="@+id/col_middle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -178,55 +154,25 @@
                 android:layout_marginHorizontal="6dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="CAN DRIVE THROUGH"
-                    android:textColor="@color/accent"
-                    android:textStyle="bold"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.1"
-                    android:layout_marginBottom="8dp" />
+                    style="@style/SummarySectionTitle"
+                    android:text="ENDGAME" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card_12"
-                    android:padding="14dp"
-                    android:layout_marginBottom="12dp">
+                <LinearLayout style="@style/SummaryCard"
+                    android:paddingTop="6dp">
 
-                    <include layout="@layout/row_big_check" android:id="@+id/check_trench" />
-                    <include layout="@layout/row_big_check" android:id="@+id/check_bump"
-                        android:layout_marginTop="6dp" />
+                    <include layout="@layout/row_summary_yes_no" android:id="@+id/q_park" />
+                    <include layout="@layout/row_summary_yes_no" android:id="@+id/q_connection_attempted" />
+                    <include layout="@layout/row_summary_yes_no" android:id="@+id/q_connection_succeeded" />
                 </LinearLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="INTAKE SOURCES"
-                    android:textColor="@color/accent"
-                    android:textStyle="bold"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.1"
-                    android:layout_marginBottom="8dp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card_12"
-                    android:padding="14dp"
-                    android:layout_marginBottom="12dp">
-
-                    <include layout="@layout/row_big_check" android:id="@+id/check_ground_intake" />
-                    <include layout="@layout/row_big_check" android:id="@+id/check_station"
-                        android:layout_marginTop="6dp" />
-                </LinearLayout>
-
+                <include layout="@layout/card_summary_rating" android:id="@+id/rating_driver_skill" />
+                <include layout="@layout/card_summary_rating" android:id="@+id/rating_defense" />
+                <include layout="@layout/card_summary_rating" android:id="@+id/rating_behavior" />
             </LinearLayout>
 
-            <!-- RIGHT: Fuel score + Won Match + Submit -->
+            <!-- RIGHT: alliance FUEL score + match result + submit -->
             <LinearLayout
+                android:id="@+id/col_right"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -234,22 +180,10 @@
                 android:layout_marginStart="6dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="ALLIANCE FUEL SCORE"
-                    android:textColor="@color/accent"
-                    android:textStyle="bold"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.1"
-                    android:layout_marginBottom="8dp" />
+                    style="@style/SummarySectionTitle"
+                    android:text="ALLIANCE FUEL SCORE" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card_12"
-                    android:padding="14dp"
-                    android:layout_marginBottom="12dp">
+                <LinearLayout style="@style/SummaryCard">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -275,6 +209,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:inputType="number"
+                                    android:maxLength="4"
                                     android:hint="Enter score"
                                     android:textColor="@color/text" />
                             </com.google.android.material.textfield.TextInputLayout>
@@ -299,6 +234,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:inputType="number"
+                                    android:maxLength="4"
                                     android:hint="Enter score"
                                     android:textColor="@color/text" />
                             </com.google.android.material.textfield.TextInputLayout>
@@ -325,32 +261,15 @@
 
                     <TextView
                         android:id="@+id/tv_fuel_required_hint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Both fields required before submitting"
-                        android:textColor="@color/error_red"
-                        android:textSize="11sp"
-                        android:layout_marginTop="4dp"
-                        android:visibility="gone" />
+                        style="@style/SummaryHint"
+                        android:text="Both fields required before submitting" />
                 </LinearLayout>
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="WON MATCH?"
-                    android:textColor="@color/accent"
-                    android:textStyle="bold"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.1"
-                    android:layout_marginBottom="8dp" />
+                    style="@style/SummarySectionTitle"
+                    android:text="MATCH RESULT" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card_12"
-                    android:padding="14dp"
-                    android:layout_marginBottom="12dp">
+                <LinearLayout style="@style/SummaryCard">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -358,39 +277,45 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:id="@+id/btn_won_yes"
+                            android:id="@+id/btn_result_win"
                             android:layout_width="0dp"
                             android:layout_weight="1"
                             android:layout_height="match_parent"
                             android:layout_marginEnd="4dp"
                             android:gravity="center"
-                            android:text="YES"
+                            android:text="WIN"
                             android:textStyle="bold"
                             android:textSize="18sp"
                             android:letterSpacing="0.05" />
 
                         <TextView
-                            android:id="@+id/btn_won_no"
+                            android:id="@+id/btn_result_loss"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_height="match_parent"
+                            android:layout_marginHorizontal="4dp"
+                            android:gravity="center"
+                            android:text="LOSS"
+                            android:textStyle="bold"
+                            android:textSize="18sp"
+                            android:letterSpacing="0.05" />
+
+                        <TextView
+                            android:id="@+id/btn_result_tie"
                             android:layout_width="0dp"
                             android:layout_weight="1"
                             android:layout_height="match_parent"
                             android:layout_marginStart="4dp"
                             android:gravity="center"
-                            android:text="NO"
+                            android:text="TIE"
                             android:textStyle="bold"
                             android:textSize="18sp"
                             android:letterSpacing="0.05" />
                     </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tv_won_required_hint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Required before submitting"
-                        android:textColor="@color/error_red"
-                        android:textSize="11sp"
-                        android:layout_marginTop="4dp"
-                        android:visibility="gone" />
+                        android:id="@+id/tv_result_required_hint"
+                        style="@style/SummaryHint" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton

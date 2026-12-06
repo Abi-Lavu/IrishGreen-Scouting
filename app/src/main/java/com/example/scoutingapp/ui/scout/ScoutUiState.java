@@ -2,9 +2,6 @@ package com.example.scoutingapp.ui.scout;
 
 import com.example.scoutingapp.data.config.Team;
 
-import java.util.HashMap;
-import java.util.Map;
-
 /**
  * Java equivalent of the Kotlin `data class ScoutUiState`. Kotlin used an immutable data
  * class mutated via `.copy()` and observed through Compose's `mutableStateOf`. Here it's a
@@ -19,8 +16,6 @@ public class ScoutUiState {
     public String positionLabel = "";
     public Alliance deviceAlliance = Alliance.RED;
     public ScoutStage stage = ScoutStage.Start;
-    /** Summary-screen answers, still a loose map until step 8 rebuilds the summary. */
-    public Map<String, Object> data = new HashMap<>();
     public boolean isClockRunning = false;
     /** Seconds since the current clock (AUTO or TELEOP, depending on stage) started. */
     public int elapsedSec = 0;
@@ -49,6 +44,25 @@ public class ScoutUiState {
     /** "Robot disabled" toggle: saved as yes/no. */
     public boolean disabled = false;
 
+    // Summary. Everything stays null/empty until the scout answers (nothing is pre-filled,
+    // except Defense effectiveness = N/A when the defense timer was never used).
+    public Boolean park = null;
+    public Boolean connectionAttempted = null;
+    /** Only asked when connectionAttempted is true; a "No" attempt means it did not succeed. */
+    public Boolean connectionSucceeded = null;
+    public Boolean bump = null;
+    public Boolean trench = null;
+    /** 1-5. */
+    public Integer driverSkill = null;
+    /** 1-5, or {@link #DEFENSE_NA} when no defense was played. */
+    public Integer defenseRating = null;
+    /** 1-5. */
+    public Integer driveTeamBehavior = null;
+    /** Alliance FUEL points as typed (digits only); "" = not filled in. */
+    public String allianceAutoFuel = "";
+    public String allianceTeleopFuel = "";
+    public MatchResult matchResult = null;
+
     public boolean isSubmitting = false;
     public boolean submitSuccess = false;
     public String submitError = null;
@@ -72,15 +86,33 @@ public class ScoutUiState {
         return autoLeave != null && autoExtraFuel != null && autoMalfunction != null;
     }
 
+    /** Defense effectiveness value meaning N/A (no defense played). */
+    public static final int DEFENSE_NA = 0;
+
+    /** False only when the scout confirmed the robot was not on the field (a no-show). */
+    public boolean robotPlayed() {
+        return !Boolean.FALSE.equals(onField);
+    }
+
+    /** Connection succeeded as saved: always No when no connection was attempted. */
+    public Boolean effectiveConnectionSucceeded() {
+        if (Boolean.FALSE.equals(connectionAttempted)) return Boolean.FALSE;
+        return connectionSucceeded;
+    }
+
+    public boolean allianceFuelFilled() {
+        return !allianceAutoFuel.trim().isEmpty() && !allianceTeleopFuel.trim().isEmpty();
+    }
+
+    /** Every summary field answered. A no-show only needs the alliance FUEL score and result. */
     public boolean canSubmit() {
-        boolean wonMatchFilled = data.get("won_match") instanceof Boolean;
-        String autoFuel = data.get("alliance_auto_fuel_score") instanceof String ? (String) data.get("alliance_auto_fuel_score") : "";
-        String teleopFuel = data.get("alliance_teleop_fuel_score") instanceof String ? (String) data.get("alliance_teleop_fuel_score") : "";
-        // Fuel % defaults to 0 and the slider must be dragged at least once, so a submitted 0
-        // is always a deliberate observation rather than an untouched default masquerading as one.
-        boolean fuelPercentTouched = Boolean.TRUE.equals(data.get("fuel_percent_touched"));
-        return wonMatchFilled && !autoFuel.trim().isEmpty() && !teleopFuel.trim().isEmpty()
-                && fuelPercentTouched;
+        boolean allianceDone = allianceFuelFilled() && matchResult != null;
+        if (!robotPlayed()) return allianceDone;
+        return allianceDone
+                && autoLeave != null
+                && park != null && connectionAttempted != null && effectiveConnectionSucceeded() != null
+                && bump != null && trench != null
+                && driverSkill != null && defenseRating != null && driveTeamBehavior != null;
     }
 
     /** Shallow copy - used when the ViewModel needs to hand out a fresh snapshot. */
@@ -93,7 +125,6 @@ public class ScoutUiState {
         s.positionLabel = positionLabel;
         s.deviceAlliance = deviceAlliance;
         s.stage = stage;
-        s.data = new HashMap<>(data);
         s.isClockRunning = isClockRunning;
         s.elapsedSec = elapsedSec;
         s.autoFuelScored = autoFuelScored;
@@ -109,6 +140,17 @@ public class ScoutUiState {
         s.defenseTotalMs = defenseTotalMs;
         s.defenseStartTeleopMs = defenseStartTeleopMs;
         s.disabled = disabled;
+        s.park = park;
+        s.connectionAttempted = connectionAttempted;
+        s.connectionSucceeded = connectionSucceeded;
+        s.bump = bump;
+        s.trench = trench;
+        s.driverSkill = driverSkill;
+        s.defenseRating = defenseRating;
+        s.driveTeamBehavior = driveTeamBehavior;
+        s.allianceAutoFuel = allianceAutoFuel;
+        s.allianceTeleopFuel = allianceTeleopFuel;
+        s.matchResult = matchResult;
         s.isSubmitting = isSubmitting;
         s.submitSuccess = submitSuccess;
         s.submitError = submitError;

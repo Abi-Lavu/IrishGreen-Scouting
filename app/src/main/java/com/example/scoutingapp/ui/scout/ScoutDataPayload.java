@@ -3,97 +3,121 @@ package com.example.scoutingapp.ui.scout;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Upload row for one scouted robot. Step 9 settles the final column names and schema version. */
+/**
+ * Upload row for one scouted robot. Step 9 settles the final column names and schema version.
+ *
+ * A null field is sent as JSON null. When the robot was not on the field (a no-show), every
+ * robot-performance field is null so it can't drag a team's averages down with fake zeros;
+ * only the alliance FUEL score and match result are filled in.
+ */
 public class ScoutDataPayload {
-    public final int matchNumber;
+    public int matchNumber;
     /** Team enum name, e.g. "GREEN". Step 9 settles the final database column. */
-    public final String team;
-    public final String scoutingPosition;
-    public final String scouterName;
-    /** FUEL preloaded, 0-10. */
-    public final int preload;
-    public final boolean onField;
-    public final boolean bump;
-    public final boolean trench;
-    public final boolean groundIntake;
-    public final boolean station;
-    public final int driverSkill;
-    public final int fuelPercent;
-    public final int allianceAutoFuelScore;
-    public final int allianceTeleopFuelScore;
-    public final boolean wonMatch;
-    // AUTO (Booleans are null when not answered, e.g. robot not on the field)
-    public final int autoFuelScored;
-    public final int autoFuelMissed;
-    public final Boolean autoLeave;
-    public final Boolean autoExtraFuel;
-    public final Boolean autoMalfunction;
-    // TELEOP (endgame FUEL is included in the TELEOP counts)
-    public final int teleopFuelScored;
-    public final int teleopFuelMissed;
-    public final int defenseSeconds;
-    public final boolean disabled;
+    public String team;
+    public String scoutingPosition;
+    public String scouterName;
+    public boolean onField;
 
-    public ScoutDataPayload(int matchNumber, String team, String scoutingPosition, String scouterName,
-                             int preload, boolean onField, boolean bump, boolean trench,
-                             boolean groundIntake, boolean station, int driverSkill, int fuelPercent,
-                             int allianceAutoFuelScore, int allianceTeleopFuelScore, boolean wonMatch,
-                             int autoFuelScored, int autoFuelMissed,
-                             Boolean autoLeave, Boolean autoExtraFuel, Boolean autoMalfunction,
-                             int teleopFuelScored, int teleopFuelMissed,
-                             int defenseSeconds, boolean disabled) {
-        this.matchNumber = matchNumber;
-        this.team = team;
-        this.scoutingPosition = scoutingPosition;
-        this.scouterName = scouterName;
-        this.preload = preload;
-        this.onField = onField;
-        this.bump = bump;
-        this.trench = trench;
-        this.groundIntake = groundIntake;
-        this.station = station;
-        this.driverSkill = driverSkill;
-        this.fuelPercent = fuelPercent;
-        this.allianceAutoFuelScore = allianceAutoFuelScore;
-        this.allianceTeleopFuelScore = allianceTeleopFuelScore;
-        this.wonMatch = wonMatch;
-        this.autoFuelScored = autoFuelScored;
-        this.autoFuelMissed = autoFuelMissed;
-        this.autoLeave = autoLeave;
-        this.autoExtraFuel = autoExtraFuel;
-        this.autoMalfunction = autoMalfunction;
-        this.teleopFuelScored = teleopFuelScored;
-        this.teleopFuelMissed = teleopFuelMissed;
-        this.defenseSeconds = defenseSeconds;
-        this.disabled = disabled;
+    // Robot performance (all null for a no-show)
+    /** FUEL preloaded, 0-10. */
+    public Integer preload;
+    public Integer autoFuelScored;
+    public Integer autoFuelMissed;
+    public Boolean autoLeave;
+    public Boolean autoExtraFuel;
+    public Boolean autoMalfunction;
+    /** TELEOP counts include endgame FUEL. */
+    public Integer teleopFuelScored;
+    public Integer teleopFuelMissed;
+    public Integer defenseSeconds;
+    public Boolean disabled;
+    public Boolean park;
+    public Boolean connectionAttempted;
+    public Boolean connectionSucceeded;
+    public Boolean bump;
+    public Boolean trench;
+    public Integer driverSkill;
+    /** 1-5; null when N/A (no defense played). */
+    public Integer defenseEffectiveness;
+    public Integer driveTeamBehavior;
+
+    // Alliance (filled in for every record)
+    public Integer allianceAutoFuelScore;
+    public Integer allianceTeleopFuelScore;
+    /** "WIN", "LOSS" or "TIE". */
+    public String matchResult;
+
+    public static ScoutDataPayload from(ScoutUiState s, String scoutingPosition) {
+        ScoutDataPayload p = new ScoutDataPayload();
+        p.matchNumber = s.matchId;
+        p.team = s.team != null ? s.team.name() : null;
+        p.scoutingPosition = scoutingPosition;
+        p.scouterName = s.scouterName;
+        p.onField = s.robotPlayed();
+        p.allianceAutoFuelScore = parseIntOrNull(s.allianceAutoFuel);
+        p.allianceTeleopFuelScore = parseIntOrNull(s.allianceTeleopFuel);
+        p.matchResult = s.matchResult != null ? s.matchResult.name() : null;
+        if (!p.onField) return p;
+
+        p.preload = s.preloadCount;
+        p.autoFuelScored = s.autoFuelScored;
+        p.autoFuelMissed = s.autoFuelMissed;
+        p.autoLeave = s.autoLeave;
+        p.autoExtraFuel = s.autoExtraFuel;
+        p.autoMalfunction = s.autoMalfunction;
+        p.teleopFuelScored = s.teleopFuelScored;
+        p.teleopFuelMissed = s.teleopFuelMissed;
+        p.defenseSeconds = (int) (s.defenseTotalMs / 1000L);
+        p.disabled = s.disabled;
+        p.park = s.park;
+        p.connectionAttempted = s.connectionAttempted;
+        p.connectionSucceeded = s.effectiveConnectionSucceeded();
+        p.bump = s.bump;
+        p.trench = s.trench;
+        p.driverSkill = s.driverSkill;
+        p.defenseEffectiveness = (s.defenseRating == null || s.defenseRating == ScoutUiState.DEFENSE_NA)
+                ? null : s.defenseRating;
+        p.driveTeamBehavior = s.driveTeamBehavior;
+        return p;
     }
 
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
         o.put("match_number", matchNumber);
-        o.put("team", team);
-        o.put("scouting_position", scoutingPosition);
-        o.put("scouter_name", scouterName);
-        o.put("preload", preload);
+        o.put("team", orNull(team));
+        o.put("scouting_position", orNull(scoutingPosition));
+        o.put("scouter_name", orNull(scouterName));
         o.put("on_field", onField);
-        o.put("bump", bump);
-        o.put("trench", trench);
-        o.put("ground_intake", groundIntake);
-        o.put("station", station);
-        o.put("driver_skill", driverSkill);
-        o.put("fuel_percent", fuelPercent);
-        o.put("alliance_auto_fuel_score", allianceAutoFuelScore);
-        o.put("alliance_teleop_fuel_score", allianceTeleopFuelScore);
-        o.put("won_match", wonMatch);
-        o.put("auto_fuel_scored", autoFuelScored);
-        o.put("auto_fuel_missed", autoFuelMissed);
-        o.put("auto_leave", autoLeave != null ? autoLeave : JSONObject.NULL);
-        o.put("auto_extra_fuel", autoExtraFuel != null ? autoExtraFuel : JSONObject.NULL);
-        o.put("auto_malfunction", autoMalfunction != null ? autoMalfunction : JSONObject.NULL);
-        o.put("teleop_fuel_scored", teleopFuelScored);
-        o.put("teleop_fuel_missed", teleopFuelMissed);
-        o.put("defense_seconds", defenseSeconds);
-        o.put("disabled", disabled);
+        o.put("preload", orNull(preload));
+        o.put("auto_fuel_scored", orNull(autoFuelScored));
+        o.put("auto_fuel_missed", orNull(autoFuelMissed));
+        o.put("auto_leave", orNull(autoLeave));
+        o.put("auto_extra_fuel", orNull(autoExtraFuel));
+        o.put("auto_malfunction", orNull(autoMalfunction));
+        o.put("teleop_fuel_scored", orNull(teleopFuelScored));
+        o.put("teleop_fuel_missed", orNull(teleopFuelMissed));
+        o.put("defense_seconds", orNull(defenseSeconds));
+        o.put("disabled", orNull(disabled));
+        o.put("park", orNull(park));
+        o.put("connection_attempted", orNull(connectionAttempted));
+        o.put("connection_succeeded", orNull(connectionSucceeded));
+        o.put("bump", orNull(bump));
+        o.put("trench", orNull(trench));
+        o.put("driver_skill", orNull(driverSkill));
+        o.put("defense_effectiveness", orNull(defenseEffectiveness));
+        o.put("drive_team_behavior", orNull(driveTeamBehavior));
+        o.put("alliance_auto_fuel_score", orNull(allianceAutoFuelScore));
+        o.put("alliance_teleop_fuel_score", orNull(allianceTeleopFuelScore));
+        o.put("match_result", orNull(matchResult));
         return o;
+    }
+
+    private static Object orNull(Object v) {
+        return v != null ? v : JSONObject.NULL;
+    }
+
+    private static Integer parseIntOrNull(String v) {
+        if (v == null) return null;
+        try { return Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return null; }
     }
 }
