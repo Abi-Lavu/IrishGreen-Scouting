@@ -58,11 +58,13 @@ public class MatchStateStore {
     }
 
     /** Parses a stored draft. Drafts with no valid team (e.g. old REBUILT drafts, which stored
-     *  a team number) can't be resumed, so they are treated as if there were no draft. */
+     *  a team number) or saved before the split AUTO/TELEOP clocks can't be resumed, so they
+     *  are treated as if there were no draft. */
     private SavedMatchState parse(String json) {
         try {
             SavedMatchState saved = gson.fromJson(json, SavedMatchState.class);
             if (saved == null || Team.fromName(saved.teamName) == null) return null;
+            if (saved.formatVersion < SavedMatchState.CURRENT_FORMAT) return null;
             return saved;
         } catch (Exception e) {
             return null;

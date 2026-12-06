@@ -144,7 +144,7 @@ public class HomeActivity extends AppCompatActivity {
 
         View timeRow = view.findViewById(R.id.row_time_left);
         if (saved.clockWasRunning) {
-            int remaining = Math.max(0, 160 - saved.elapsedSec);
+            int remaining = saved.remainingSec();
             bindInfoRow(view, R.id.row_time_left, "Time left (approx)",
                     String.format(Locale.US, "%d:%02d", remaining / 60, remaining % 60));
             timeRow.setVisibility(View.VISIBLE);

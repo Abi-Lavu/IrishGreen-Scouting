@@ -18,13 +18,8 @@ import com.example.scoutingapp.data.supabase.PostgrestClient;
 import com.example.scoutingapp.sync.SyncManager;
 import com.example.scoutingapp.util.AppExecutors;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -94,7 +89,6 @@ public class ScoutViewModel extends ViewModel {
         s.data = new HashMap<>();
         s.data.put("preload", false);
         s.data.put("on_field", true);
-        s.data.put("won_auto", null);
         s.data.put("bump", false);
         s.data.put("trench", false);
         s.data.put("ground_intake", false);
@@ -109,7 +103,6 @@ public class ScoutViewModel extends ViewModel {
         s.data.put("total_shoot", 0.0);
         s.data.put("avg_defend", 0.0);
         s.data.put("fuel_percent_touched", false);
-        s.totalDurationSec = 160;
 
         _uiState.setValue(s);
         Log.d("ScoutVM", "initialized: match=" + matchId + " team=" + team + " scouter=" + scouterName);
@@ -147,11 +140,25 @@ public class ScoutViewModel extends ViewModel {
             }
         }
 
-        int fastForwardSec = saved.clockWasRunning
-                ? (int) ((System.currentTimeMillis() - saved.exitEpochMs) / 1000L)
-                : 0;
-        int resumedElapsed = Math.min(saved.elapsedSec + fastForwardSec, 160);
-        ScoutStage stage = resolveStageOnResume(saved.stageName, resumedElapsed, saved.autoWinnerName);
+        ScoutStage stage = stageFromName(saved.stageName);
+        int elapsed = saved.elapsedSec;
+        boolean running = saved.clockWasRunning;
+        long autoOverStart = saved.autoOverStartEpochMs;
+        if (running) {
+            // Fast-forward the running clock by the time the app was closed.
+            elapsed += (int) Math.max(0, (System.currentTimeMillis() - saved.exitEpochMs) / 1000L);
+            if (stage == ScoutStage.Auto && elapsed >= MatchClock.AUTO_SEC) {
+                // AUTO ran out while the app was closed: land on the end-of-AUTO overlay.
+                stage = ScoutStage.AutoOver;
+                elapsed = MatchClock.AUTO_SEC;
+                running = false;
+                if (autoOverStart == 0L) autoOverStart = System.currentTimeMillis();
+            } else if (MatchClock.isTeleopStage(stage)) {
+                elapsed = Math.min(elapsed, MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC);
+                stage = MatchClock.teleopStageAt(elapsed);
+                if (elapsed >= MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC) running = false;
+            }
+        }
 
         Map<String, Long> restoredTotals = new HashMap<>();
         restoredTotals.put("intake", 0L);
@@ -188,23 +195,27 @@ public class ScoutViewModel extends ViewModel {
         s.scouterName = saved.scouterName != null ? saved.scouterName : "";
         s.positionLabel = saved.positionLabel;
         s.deviceAlliance = Alliance.fromLabel(saved.positionLabel);
-        s.autoWinner = saved.autoWinnerName != null ? Alliance.valueOf(saved.autoWinnerName) : null;
-        s.activeShifts = saved.activeShifts != null ? new HashSet<>(saved.activeShifts) : new HashSet<>();
         s.stage = stage;
         s.timeTotals = restoredTotals;
         s.timeCounts = restoredCounts;
         s.data = data;
-        s.isClockRunning = saved.clockWasRunning;
-        s.elapsedSec = resumedElapsed;
-        s.totalDurationSec = 160;
+        s.isClockRunning = running;
+        s.elapsedSec = elapsed;
+        s.autoFuelScored = Math.max(0, saved.autoFuelScored);
+        s.autoFuelMissed = Math.max(0, saved.autoFuelMissed);
+        s.autoLeave = saved.autoLeave;
+        s.autoExtraFuel = saved.autoExtraFuel;
+        s.autoMalfunction = saved.autoMalfunction;
+        s.autoOverStartEpochMs = autoOverStart;
 
         _uiState.setValue(s);
 
-        if (saved.clockWasRunning) {
-            startMillis = SystemClock.elapsedRealtime() - (resumedElapsed * 1000L);
+        if (running) {
+            startMillis = SystemClock.elapsedRealtime() - (elapsed * 1000L);
             launchTimerLoop();
             startPeriodicSave();
         }
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
     // ── Mutations ─────────────────────────────────────────────────────────────
@@ -234,23 +245,69 @@ public class ScoutViewModel extends ViewModel {
             s.data.put("on_field", onField);
             s.stage = ScoutStage.Auto;
         });
-        startMatchClock();
+        startClock();
     }
 
-    public void setAutoWinner(Alliance winner) {
-        update(s -> {
-            boolean won = winner == s.deviceAlliance;
-            s.data.put("won_auto", won);
-            s.autoWinner = winner;
-            s.activeShifts = activeShiftsFor(s.deviceAlliance, winner);
-            s.stage = stageForSecond(s.elapsedSec);
-        });
+    // End-of-AUTO overlay answers. Counts never go below 0.
+
+    public void addAutoFuelScored(int delta) {
+        update(s -> s.autoFuelScored = Math.max(0, s.autoFuelScored + delta));
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    public void addAutoFuelMissed(int delta) {
+        update(s -> s.autoFuelMissed = Math.max(0, s.autoFuelMissed + delta));
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    public void setAutoLeave(boolean v) {
+        update(s -> s.autoLeave = v);
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    public void setAutoExtraFuel(boolean v) {
+        update(s -> s.autoExtraFuel = v);
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    public void setAutoMalfunction(boolean v) {
+        update(s -> s.autoMalfunction = v);
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
+    }
+
+    /** Seconds left on the end-of-AUTO overlay's mandatory countdown. */
+    public int autoOverCountdownLeft() {
+        long start = state().autoOverStartEpochMs;
+        if (start == 0L) return MatchClock.LATE_FUEL_SEC;
+        long passedMs = System.currentTimeMillis() - start;
+        return (int) Math.max(0, (MatchClock.LATE_FUEL_SEC * 1000L - passedMs + 999L) / 1000L);
+    }
+
+    /** "Continue scouting" on the overlay: only after the countdown and all three answers. */
+    public void continueToTeleop() {
+        ScoutUiState s = state();
+        if (s.stage != ScoutStage.AutoOver) return;
+        if (autoOverCountdownLeft() > 0 || !s.autoQuestionsAnswered()) return;
+        update(st -> { st.stage = ScoutStage.Transition; st.elapsedSec = 0; });
+        startClock();
+    }
+
+    /** "Go to summary": unlocked 3 s after the TELEOP clock reaches 0:00. */
+    public boolean canGoToSummary() {
+        ScoutUiState s = state();
+        return s.stage == ScoutStage.TeleopOver
+                && s.elapsedSec >= MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC;
+    }
+
+    public void goToSummary() {
+        if (!canGoToSummary()) return;
+        cancelTimer();
+        update(s -> { s.stage = ScoutStage.Summary; s.isClockRunning = false; });
         AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
     public String formatClock() {
-        int r = state().getRemainingSec();
-        return String.format("%d:%02d", r / 60, r % 60);
+        return MatchClock.format(state().getRemainingSec());
     }
 
     public void clearSubmitError() {
@@ -259,35 +316,54 @@ public class ScoutViewModel extends ViewModel {
 
     // ── Timer ─────────────────────────────────────────────────────────────────
 
-    private void startMatchClock() {
+    /** Starts the clock for the current stage (AUTO or TELEOP) from its beginning. */
+    private void startClock() {
         cancelTimer();
         startMillis = SystemClock.elapsedRealtime();
         update(s -> { s.isClockRunning = true; s.elapsedSec = 0; });
         launchTimerLoop();
         startPeriodicSave();
+        AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
     private void launchTimerLoop() {
         timerTask = scheduler.scheduleWithFixedDelay(() -> {
-            ScoutUiState s = state();
-            int elapsed = Math.min((int) ((SystemClock.elapsedRealtime() - startMillis) / 1000L), s.totalDurationSec);
-            AppExecutors.runOnMain(() -> {
-                update(state -> {
-                    state.elapsedSec = elapsed;
-                    // Don't auto-advance the stage once the scouter is on the Summary screen
-                    if (state.stage != ScoutStage.Summary) {
-                        if (elapsed >= 20 && state.autoWinner == null) {
-                            state.stage = ScoutStage.AutoWinnerScreen;
-                        } else {
-                            state.stage = stageForSecond(elapsed);
-                        }
-                    }
-                });
-            });
-            if (elapsed >= s.totalDurationSec) {
+            int elapsed = (int) ((SystemClock.elapsedRealtime() - startMillis) / 1000L);
+            AppExecutors.runOnMain(() -> onClockTick(elapsed));
+        }, 250, 250, TimeUnit.MILLISECONDS);
+    }
+
+    /** Runs on the main thread for every timer tick. */
+    private void onClockTick(int elapsed) {
+        ScoutUiState current = state();
+        if (!current.isClockRunning) return;
+        if (current.stage == ScoutStage.Auto) {
+            if (elapsed >= MatchClock.AUTO_SEC) {
+                // AUTO is over: stop the clock and open the end-of-AUTO overlay.
                 cancelTimer();
+                update(s -> {
+                    s.elapsedSec = MatchClock.AUTO_SEC;
+                    s.isClockRunning = false;
+                    s.stage = ScoutStage.AutoOver;
+                    s.autoOverStartEpochMs = System.currentTimeMillis();
+                });
+                AppExecutors.runBackground(this::saveSnapshotBlocking);
+            } else if (elapsed != current.elapsedSec) {
+                update(s -> s.elapsedSec = elapsed);
             }
-        }, 500, 500, TimeUnit.MILLISECONDS);
+        } else if (MatchClock.isTeleopStage(current.stage)) {
+            int capped = Math.min(elapsed, MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC);
+            ScoutStage next = MatchClock.teleopStageAt(capped);
+            if (capped != current.elapsedSec || next != current.stage) {
+                update(s -> { s.elapsedSec = capped; s.stage = next; });
+            }
+            if (capped >= MatchClock.TELEOP_SEC + MatchClock.LATE_FUEL_SEC) {
+                // Late-FUEL window over: stop the clock; Go to summary is now unlocked.
+                cancelTimer();
+                update(s -> s.isClockRunning = false);
+                AppExecutors.runBackground(this::saveSnapshotBlocking);
+            }
+        }
     }
 
     private void cancelTimer() {
@@ -329,57 +405,26 @@ public class ScoutViewModel extends ViewModel {
         SavedMatchState saved = new SavedMatchState(
                 s.competition, s.matchId, s.team != null ? s.team.name() : null, s.positionLabel, s.scouterName,
                 s.elapsedSec, System.currentTimeMillis(), s.isClockRunning,
-                stageToName(s.stage), s.autoWinner != null ? s.autoWinner.name() : null,
-                new ArrayList<>(s.activeShifts), new HashMap<>(s.timeTotals), new HashMap<>(s.timeCounts),
+                s.stage.name(),
+                new HashMap<>(s.timeTotals), new HashMap<>(s.timeCounts),
                 fields, types
         );
+        saved.autoFuelScored = s.autoFuelScored;
+        saved.autoFuelMissed = s.autoFuelMissed;
+        saved.autoLeave = s.autoLeave;
+        saved.autoExtraFuel = s.autoExtraFuel;
+        saved.autoMalfunction = s.autoMalfunction;
+        saved.autoOverStartEpochMs = s.autoOverStartEpochMs;
         matchStateStore.save(saved);
     }
 
-    private static String stageToName(ScoutStage stage) {
-        return stage.name();
-    }
-
-    private static ScoutStage resolveStageOnResume(String name, int elapsedSec, String autoWinnerName) {
-        if (name == null) return stageForSecond(elapsedSec);
-        switch (name) {
-            case "Start": return ScoutStage.Start;
-            case "Auto": return ScoutStage.Auto;
-            case "AutoWinnerScreen":
-                return autoWinnerName != null ? stageForSecond(elapsedSec) : ScoutStage.AutoWinnerScreen;
-            case "Transition": return ScoutStage.Transition;
-            case "Shift1": return ScoutStage.Shift1;
-            case "Shift2": return ScoutStage.Shift2;
-            case "Shift3": return ScoutStage.Shift3;
-            case "Shift4": return ScoutStage.Shift4;
-            case "Endgame": return ScoutStage.Endgame;
-            case "Summary": return ScoutStage.Summary;
-            default: return stageForSecond(elapsedSec);
+    private static ScoutStage stageFromName(String name) {
+        if (name != null) {
+            for (ScoutStage stage : ScoutStage.values()) {
+                if (stage.name().equals(name)) return stage;
+            }
         }
-    }
-
-    private static ScoutStage stageForSecond(int sec) {
-        ScoutStage result = ScoutStage.Auto;
-        for (PhaseWindow w : PHASE_PLAN_STATIC) {
-            if (sec >= w.startSec) result = w.stage;
-        }
-        return result;
-    }
-
-    private static final List<PhaseWindow> PHASE_PLAN_STATIC = Arrays.asList(
-            new PhaseWindow(ScoutStage.Auto, 0, 20),
-            new PhaseWindow(ScoutStage.Transition, 20, 30),
-            new PhaseWindow(ScoutStage.Shift1, 30, 55),
-            new PhaseWindow(ScoutStage.Shift2, 55, 80),
-            new PhaseWindow(ScoutStage.Shift3, 80, 105),
-            new PhaseWindow(ScoutStage.Shift4, 105, 130),
-            new PhaseWindow(ScoutStage.Endgame, 130, 160)
-    );
-
-    private static Set<Integer> activeShiftsFor(Alliance alliance, Alliance winner) {
-        Set<Integer> result = new HashSet<>();
-        if (alliance == winner) { result.add(2); result.add(4); } else { result.add(1); result.add(3); }
-        return result;
+        return ScoutStage.Start;
     }
 
     // ── Submit ────────────────────────────────────────────────────────────────
@@ -407,7 +452,6 @@ public class ScoutViewModel extends ViewModel {
                     s.scouterName,
                     boolOrDefault(d.get("preload"), false),
                     boolOrDefault(d.get("on_field"), true),
-                    boolOrDefault(d.get("won_auto"), false),
                     boolOrDefault(d.get("bump"), false),
                     boolOrDefault(d.get("trench"), false),
                     boolOrDefault(d.get("ground_intake"), false),

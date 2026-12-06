@@ -1,6 +1,5 @@
 package com.example.scoutingapp.data.scout;
 
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -9,8 +8,13 @@ import java.util.Map;
  *
  * exitEpochMs = System.currentTimeMillis() at the moment of last save.
  * On resume the timer fast-forwards by (now - exitEpochMs) / 1000 seconds.
+ * elapsedSec counts from the start of the clock the stage belongs to (AUTO or TELEOP).
  */
 public class SavedMatchState {
+    /** Drafts saved before the split AUTO/TELEOP clocks (step 6) have no version and are discarded. */
+    public static final int CURRENT_FORMAT = 2;
+    public int formatVersion;
+
     public String competition;
     public int matchId;
     /** Team enum name, e.g. "GREEN". Drafts without it (old REBUILT format) are discarded. */
@@ -26,9 +30,13 @@ public class SavedMatchState {
     // Stage - stored as simple class name
     public String stageName;
 
-    // Auto winner
-    public String autoWinnerName; // "RED" | "BLUE" | null
-    public List<Integer> activeShifts;
+    // AUTO results from the end-of-AUTO overlay (Booleans null = not answered yet)
+    public int autoFuelScored;
+    public int autoFuelMissed;
+    public Boolean autoLeave;
+    public Boolean autoExtraFuel;
+    public Boolean autoMalfunction;
+    public long autoOverStartEpochMs;
 
     // Time accumulators
     public Map<String, Long> timeTotals;
@@ -44,7 +52,7 @@ public class SavedMatchState {
 
     public SavedMatchState(String competition, int matchId, String teamName, String positionLabel,
                             String scouterName, int elapsedSec, long exitEpochMs, boolean clockWasRunning,
-                            String stageName, String autoWinnerName, List<Integer> activeShifts,
+                            String stageName,
                             Map<String, Long> timeTotals, Map<String, Integer> timeCounts,
                             Map<String, String> dataFields, Map<String, String> dataTypes) {
         this.competition = competition;
@@ -56,11 +64,17 @@ public class SavedMatchState {
         this.exitEpochMs = exitEpochMs;
         this.clockWasRunning = clockWasRunning;
         this.stageName = stageName;
-        this.autoWinnerName = autoWinnerName;
-        this.activeShifts = activeShifts;
+        this.formatVersion = CURRENT_FORMAT;
         this.timeTotals = timeTotals;
         this.timeCounts = timeCounts;
         this.dataFields = dataFields;
         this.dataTypes = dataTypes;
+    }
+
+    /** Approximate field-timer seconds left, for the home screen's resume dialog. */
+    public int remainingSec() {
+        if ("Auto".equals(stageName)) return Math.max(0, 20 - elapsedSec);
+        if ("AutoOver".equals(stageName) || "Summary".equals(stageName) || "Start".equals(stageName)) return 0;
+        return Math.max(0, 140 - elapsedSec);
     }
 }

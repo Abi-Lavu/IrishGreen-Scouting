@@ -8,6 +8,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.example.scoutingapp.R;
+import com.example.scoutingapp.ui.scout.Alliance;
+import com.example.scoutingapp.ui.scout.HubSide;
+import com.example.scoutingapp.ui.scout.MatchClock;
+import com.example.scoutingapp.ui.scout.ScoutStage;
 
 public class MainScoutingStageView {
 
@@ -24,13 +28,15 @@ public class MainScoutingStageView {
     private final TextView tvPositionBadge;
     private final TextView tvMatchBadge;
     private final TextView tvClock;
-    private final View proceedBtn;
+    private final TextView proceedBtn;
+    private final LinearLayout phaseBar;
+    private final TextView[] phaseBlocks = new TextView[MatchClock.TELEOP_PHASES.length];
 
     private Runnable onProceedToSummary;
 
     public MainScoutingStageView(Context context, ViewGroup container, String teamLabel, int matchId,
-                                  String positionLabel, String stageLabel, String clockText, String scouterName,
-                                  int remainingSec, boolean showProceedButton,
+                                  String positionLabel, ScoutStage stage, Alliance alliance, String clockText,
+                                  String scouterName, int summaryCountdown,
                                   OnTimeUpdate onTimeUpdate, Runnable onProceedToSummary) {
         this.context = context;
         this.onProceedToSummary = onProceedToSummary;
@@ -43,6 +49,8 @@ public class MainScoutingStageView {
         tvMatchBadge = root.findViewById(R.id.tv_match_badge);
         tvClock = root.findViewById(R.id.tv_clock);
         proceedBtn = root.findViewById(R.id.btn_proceed);
+        phaseBar = root.findViewById(R.id.phase_bar);
+        buildPhaseBar(context);
 
         proceedBtn.setOnClickListener(v -> {
             if (this.onProceedToSummary != null) this.onProceedToSummary.run();
@@ -56,18 +64,21 @@ public class MainScoutingStageView {
         holdButtonsContainer.addView(makeSpacedHoldButton(context, "Defend", 0xFF6B6B6B, android.graphics.Color.WHITE,
                 ms -> onTimeUpdate.update("defend", ms), true));
 
-        update(teamLabel, matchId, positionLabel, stageLabel, clockText, scouterName, remainingSec, showProceedButton, onProceedToSummary);
+        update(teamLabel, matchId, positionLabel, stage, alliance, clockText, scouterName, summaryCountdown, onProceedToSummary);
     }
 
     /**
-     * Refreshes the cosmetic/text parts of this view (team number, badges, clock, proceed button)
-     * in place, without touching the hold-timer buttons or their view instances. Call this instead
-     * of constructing a new MainScoutingStageView when the underlying stage "kind" hasn't changed
-     * (e.g. on a clock tick, or when moving between Transition/Shift1-4/Endgame), so an in-progress
-     * button hold is not interrupted by a view teardown.
+     * Refreshes the cosmetic/text parts of this view (team, badges, clock, phase bar, summary
+     * button) in place, without touching the hold-timer buttons or their view instances. Call this
+     * instead of constructing a new MainScoutingStageView when the stage "kind" hasn't changed
+     * (e.g. on a clock tick, or when moving between TELEOP phases), so an in-progress button hold
+     * is not interrupted by a view teardown.
+     *
+     * @param summaryCountdown -1 hides the Go to summary button; 0 shows it unlocked; N > 0 shows
+     *                         it disabled as "Go to summary in N s".
      */
-    public void update(String teamLabel, int matchId, String positionLabel, String stageLabel, String clockText,
-                        String scouterName, int remainingSec, boolean showProceedButton, Runnable onProceedToSummary) {
+    public void update(String teamLabel, int matchId, String positionLabel, ScoutStage stage, Alliance alliance,
+                       String clockText, String scouterName, int summaryCountdown, Runnable onProceedToSummary) {
         this.onProceedToSummary = onProceedToSummary;
 
         tvTeamNumber.setText(teamLabel);
@@ -79,19 +90,88 @@ public class MainScoutingStageView {
             scouterBadge.setVisibility(View.GONE);
         }
 
-        boolean isRed = positionLabel != null && positionLabel.toLowerCase().startsWith("red");
-        int allianceColor = isRed ? 0xFFDC143C : 0xFF1E90FF;
         tvPositionBadge.setText(positionLabel);
-        android.graphics.drawable.GradientDrawable badgeBg = new android.graphics.drawable.GradientDrawable();
-        badgeBg.setColor(allianceColor);
-        badgeBg.setCornerRadius(8 * context.getResources().getDisplayMetrics().density);
-        tvPositionBadge.setBackground(badgeBg);
+        tvPositionBadge.setBackground(rounded(allianceColor(alliance), 8));
 
-        tvMatchBadge.setText("Quals " + matchId + " - " + stageLabel);
+        tvMatchBadge.setText("Quals " + matchId + " - " + MatchClock.stageLabel(stage));
         tvClock.setText(clockText);
 
-        boolean showProceed = showProceedButton && remainingSec == 0;
-        proceedBtn.setVisibility(showProceed ? View.VISIBLE : View.GONE);
+        updatePhaseBar(stage, alliance);
+
+        if (summaryCountdown < 0) {
+            proceedBtn.setVisibility(View.GONE);
+        } else {
+            proceedBtn.setVisibility(View.VISIBLE);
+            boolean ready = summaryCountdown == 0;
+            proceedBtn.setText(ready ? "Go to summary" : "Go to summary in " + summaryCountdown + " s");
+            proceedBtn.setTextColor(ready ? 0xFF000000 : 0xFFAAAAAA);
+            proceedBtn.setBackground(rounded(ready ? 0xFFEBB302 : 0xFF555555, 12));
+            proceedBtn.setEnabled(ready);
+        }
+    }
+
+    private void buildPhaseBar(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < MatchClock.TELEOP_PHASES.length; i++) {
+            ScoutStage phase = MatchClock.TELEOP_PHASES[i];
+            TextView block = new TextView(context);
+            block.setText(phaseShortLabel(phase));
+            block.setTextColor(0xFFFFFFFF);
+            block.setTextSize(14);
+            block.setTypeface(null, android.graphics.Typeface.BOLD);
+            block.setGravity(android.view.Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT,
+                    MatchClock.phaseLengthSec(phase));
+            if (i > 0) lp.setMarginStart(Math.round(3 * density));
+            block.setLayoutParams(lp);
+            phaseBar.addView(block);
+            phaseBlocks[i] = block;
+        }
+    }
+
+    private void updatePhaseBar(ScoutStage stage, Alliance alliance) {
+        boolean teleop = MatchClock.isTeleopStage(stage);
+        phaseBar.setVisibility(teleop ? View.VISIBLE : View.GONE);
+        if (!teleop) return;
+        int current = -1;
+        for (int i = 0; i < MatchClock.TELEOP_PHASES.length; i++) {
+            if (MatchClock.TELEOP_PHASES[i] == stage) current = i;
+        }
+        if (stage == ScoutStage.TeleopOver) current = MatchClock.TELEOP_PHASES.length; // all finished
+        float density = context.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < phaseBlocks.length; i++) {
+            ScoutStage phase = MatchClock.TELEOP_PHASES[i];
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(allianceColor(HubSide.forStage(phase, alliance)));
+            bg.setCornerRadius(6 * density);
+            if (i == current) bg.setStroke(Math.round(3 * density), 0xFFFFFFFF);
+            phaseBlocks[i].setBackground(bg);
+            phaseBlocks[i].setAlpha(i == current ? 1f : (i < current ? 0.35f : 0.6f));
+        }
+    }
+
+    private static String phaseShortLabel(ScoutStage phase) {
+        switch (phase) {
+            case Transition: return "Trans";
+            case Shift1: return "Shift 1";
+            case Shift2: return "Shift 2";
+            case Shift3: return "Shift 3";
+            case Shift4: return "Shift 4";
+            case Endgame: return "Endgame";
+            default: return "";
+        }
+    }
+
+    /** Alliance colours used across the scouting screens (red #C8102E, blue #1565C0). */
+    public static int allianceColor(Alliance alliance) {
+        return alliance == Alliance.BLUE ? 0xFF1565C0 : 0xFFC8102E;
+    }
+
+    private android.graphics.drawable.GradientDrawable rounded(int color, int radiusDp) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radiusDp * context.getResources().getDisplayMetrics().density);
+        return d;
     }
 
     private HoldTimerButtonView makeSpacedHoldButton(Context context, String label, int bgColor, int textColor,

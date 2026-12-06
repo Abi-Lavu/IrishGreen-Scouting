@@ -3,9 +3,7 @@ package com.example.scoutingapp.ui.scout;
 import com.example.scoutingapp.data.config.Team;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Java equivalent of the Kotlin `data class ScoutUiState`. Kotlin used an immutable data
@@ -20,15 +18,22 @@ public class ScoutUiState {
     public String scouterName = "";
     public String positionLabel = "";
     public Alliance deviceAlliance = Alliance.RED;
-    public Alliance autoWinner = null;
-    public Set<Integer> activeShifts = new HashSet<>();
     public ScoutStage stage = ScoutStage.Start;
     public Map<String, Long> timeTotals = new HashMap<>();
     public Map<String, Integer> timeCounts = new HashMap<>();
     public Map<String, Object> data = new HashMap<>();
     public boolean isClockRunning = false;
+    /** Seconds since the current clock (AUTO or TELEOP, depending on stage) started. */
     public int elapsedSec = 0;
-    public int totalDurationSec = 160;
+
+    // AUTO results (end-of-AUTO overlay). Booleans stay null until the scout answers.
+    public int autoFuelScored = 0;
+    public int autoFuelMissed = 0;
+    public Boolean autoLeave = null;
+    public Boolean autoExtraFuel = null;
+    public Boolean autoMalfunction = null;
+    /** Wall-clock time the end-of-AUTO overlay opened (0 = not yet), for its 3 s countdown. */
+    public long autoOverStartEpochMs = 0L;
     public boolean isSubmitting = false;
     public boolean submitSuccess = false;
     public String submitError = null;
@@ -38,8 +43,14 @@ public class ScoutUiState {
         return team != null ? team.label : "";
     }
 
+    /** Seconds left on the field timer for the current stage. */
     public int getRemainingSec() {
-        return Math.max(0, totalDurationSec - elapsedSec);
+        return MatchClock.remainingSec(stage, elapsedSec);
+    }
+
+    /** All three end-of-AUTO questions answered. */
+    public boolean autoQuestionsAnswered() {
+        return autoLeave != null && autoExtraFuel != null && autoMalfunction != null;
     }
 
     public boolean canSubmit() {
@@ -62,15 +73,18 @@ public class ScoutUiState {
         s.scouterName = scouterName;
         s.positionLabel = positionLabel;
         s.deviceAlliance = deviceAlliance;
-        s.autoWinner = autoWinner;
-        s.activeShifts = new HashSet<>(activeShifts);
         s.stage = stage;
         s.timeTotals = new HashMap<>(timeTotals);
         s.timeCounts = new HashMap<>(timeCounts);
         s.data = new HashMap<>(data);
         s.isClockRunning = isClockRunning;
         s.elapsedSec = elapsedSec;
-        s.totalDurationSec = totalDurationSec;
+        s.autoFuelScored = autoFuelScored;
+        s.autoFuelMissed = autoFuelMissed;
+        s.autoLeave = autoLeave;
+        s.autoExtraFuel = autoExtraFuel;
+        s.autoMalfunction = autoMalfunction;
+        s.autoOverStartEpochMs = autoOverStartEpochMs;
         s.isSubmitting = isSubmitting;
         s.submitSuccess = submitSuccess;
         s.submitError = submitError;

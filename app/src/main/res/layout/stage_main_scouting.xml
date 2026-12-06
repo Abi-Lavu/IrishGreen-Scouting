@@ -82,29 +82,24 @@
             android:layout_height="wrap_content"
             android:textColor="@android:color/white"
             android:textSize="32sp"
-            android:textStyle="bold"
-            android:layout_marginEnd="8dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_proceed"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Proceed to Summary \u2192"
-            android:textColor="@android:color/white"
-            android:textStyle="bold"
-            android:textSize="15sp"
-            app:backgroundTint="#FF4CAF50"
-            app:cornerRadius="8dp"
-            android:visibility="gone"
-            app:textAllCaps="false"
-            xmlns:app="http://schemas.android.com/apk/res-auto" />
+            android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- TELEOP phase bar: one block per phase, coloured by the HUB side to count.
+         Filled in by MainScoutingStageView; hidden during AUTO. -->
+    <LinearLayout
+        android:id="@+id/phase_bar"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="16dp"
         android:background="@drawable/bg_field_container">
 
         <ImageView
@@ -122,4 +117,18 @@
         android:layout_gravity="center_horizontal"
         android:orientation="horizontal"
         android:layout_marginTop="24dp" />
+
+    <!-- Shown after the TELEOP clock hits 0:00. Disabled ("Go to summary in N s") for the
+         3 s late-FUEL window, then turns yellow. -->
+    <TextView
+        android:id="@+id/btn_proceed"
+        android:layout_width="440dp"
+        android:layout_height="64dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:text="Go to summary"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </LinearLayout>

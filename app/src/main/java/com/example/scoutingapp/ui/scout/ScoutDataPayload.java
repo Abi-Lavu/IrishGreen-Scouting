@@ -12,7 +12,6 @@ public class ScoutDataPayload {
     public final String scouterName;
     public final boolean preload;
     public final boolean onField;
-    public final boolean wonAuto;
     public final boolean bump;
     public final boolean trench;
     public final boolean groundIntake;
@@ -28,7 +27,7 @@ public class ScoutDataPayload {
     public final double avgDefend;
 
     public ScoutDataPayload(int matchNumber, String team, String scoutingPosition, String scouterName,
-                             boolean preload, boolean onField, boolean wonAuto, boolean bump, boolean trench,
+                             boolean preload, boolean onField, boolean bump, boolean trench,
                              boolean groundIntake, boolean station, int driverSkill, int fuelPercent,
                              int allianceAutoFuelScore, int allianceTeleopFuelScore, boolean wonMatch,
                              double avgIntake, double avgShoot, double totalShoot, double avgDefend) {
@@ -38,7 +37,6 @@ public class ScoutDataPayload {
         this.scouterName = scouterName;
         this.preload = preload;
         this.onField = onField;
-        this.wonAuto = wonAuto;
         this.bump = bump;
         this.trench = trench;
         this.groundIntake = groundIntake;
@@ -62,7 +60,6 @@ public class ScoutDataPayload {
         o.put("scouter_name", scouterName);
         o.put("preload", preload);
         o.put("on_field", onField);
-        o.put("won_auto", wonAuto);
         o.put("bump", bump);
         o.put("trench", trench);
         o.put("ground_intake", groundIntake);
