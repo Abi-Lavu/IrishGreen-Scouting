@@ -9,11 +9,12 @@ package com.example.scoutingapp.data.scout;
  * elapsedSec counts from the start of the clock the stage belongs to (AUTO or TELEOP).
  */
 public class SavedMatchState {
-    /** Drafts from older formats (before the step 8 summary) are discarded. */
-    public static final int CURRENT_FORMAT = 4;
+    /** Drafts from older formats (before the record id was added) are discarded. */
+    public static final int CURRENT_FORMAT = 6;
     public int formatVersion;
 
-    public String competition;
+    /** Upload row id (UUID), made when the match started. */
+    public String recordId;
     public int matchId;
     /** Team enum name, e.g. "GREEN". Drafts without it (old REBUILT format) are discarded. */
     public String teamName;
@@ -37,7 +38,7 @@ public class SavedMatchState {
     public long autoOverStartEpochMs;
 
     // Start screen (null = not picked yet)
-    public Integer preloadCount;
+    public Boolean preload;
     public Boolean onField;
 
     // TELEOP
@@ -66,10 +67,10 @@ public class SavedMatchState {
         // no-arg constructor for Gson-style deserialization
     }
 
-    public SavedMatchState(String competition, int matchId, String teamName, String positionLabel,
+    public SavedMatchState(String recordId, int matchId, String teamName, String positionLabel,
                             String scouterName, int elapsedSec, long exitEpochMs, boolean clockWasRunning,
                             String stageName) {
-        this.competition = competition;
+        this.recordId = recordId;
         this.matchId = matchId;
         this.teamName = teamName;
         this.positionLabel = positionLabel;

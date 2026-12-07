@@ -120,7 +120,7 @@
             android:contentDescription="Field" />
     </FrameLayout>
 
-    <!-- Bottom controls: FUEL preload 0-10 and On Field Yes/No -->
+    <!-- Bottom controls: Fuel Preload and On Field, both Yes/No (same as the current app) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -128,30 +128,9 @@
         android:gravity="center_horizontal|bottom"
         android:layout_marginTop="24dp">
 
-        <LinearLayout
-            android:id="@+id/group_preload"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:layout_marginEnd="48dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="FUEL Preload"
-                android:textColor="@android:color/white"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <!-- 0..10 chips, added by StartStageView -->
-            <LinearLayout
-                android:id="@+id/preload_chips"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal" />
-        </LinearLayout>
+        <include layout="@layout/yes_no_selector" android:id="@+id/selector_preload"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginEnd="48dp" />
 
         <include layout="@layout/yes_no_selector" android:id="@+id/selector_on_field"
             android:layout_width="wrap_content" android:layout_height="wrap_content" />

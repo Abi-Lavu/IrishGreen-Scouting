@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme.kt palette -->
-    <color name="dark_gray">#FF303030</color>
-    <color name="light_gray">#FF525252</color>
+    <!-- Base palette -->
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
     <color name="yellow">#FFEBB302</color>
-    <color name="dark_yellow">#FF997000</color>
     <color name="error_red">#FFFF6B6B</color>
 
-    <!-- Per-screen palette (HomeScreen/ScoutScreen/DataScreen private Color constants) -->
+    <!-- Screen palette -->
     <color name="bg">#FF2A2A2A</color>
     <color name="scaffold_bg">#FF1A1A1A</color>
     <color name="surface">#FF3A3A3A</color>

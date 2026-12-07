@@ -25,7 +25,6 @@ public class ManualScoutActivity extends AppCompatActivity {
 
     private ManualScoutViewModel viewModel;
     /** Fixed event key stored with each match until step 9 replaces the upload format. */
-    private static final String EVENT_KEY = "built";
 
     private static final int TEAMS_PER_ROW = 4;
 
@@ -74,7 +73,6 @@ public class ManualScoutActivity extends AppCompatActivity {
             intent.putExtra(ScoutActivity.EXTRA_TEAM, s.team.name());
             intent.putExtra(ScoutActivity.EXTRA_SCOUTER_NAME, s.scouterName == null ? "" : s.scouterName.trim());
             intent.putExtra(ScoutActivity.EXTRA_POSITION, allianceLabel(s.alliance));
-            intent.putExtra(ScoutActivity.EXTRA_COMPETITION, EVENT_KEY);
             intent.putExtra(ScoutActivity.EXTRA_RESUME, false);
             startActivity(intent);
         });

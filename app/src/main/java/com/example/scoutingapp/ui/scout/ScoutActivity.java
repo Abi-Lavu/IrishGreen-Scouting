@@ -40,7 +40,6 @@ public class ScoutActivity extends AppCompatActivity {
     public static final String EXTRA_TEAM = "team";
     public static final String EXTRA_SCOUTER_NAME = "scouter_name";
     public static final String EXTRA_POSITION = "position";
-    public static final String EXTRA_COMPETITION = "competition";
     public static final String EXTRA_RESUME = "is_resume";
 
     private ScoutViewModel viewModel;
@@ -62,7 +61,6 @@ public class ScoutActivity extends AppCompatActivity {
         MatchStateStore matchStateStore = new MatchStateStore(this);
         viewModel = new ViewModelProvider(this, ScoutViewModel.factory(matchStateStore)).get(ScoutViewModel.class);
 
-        String competition = getIntent().getStringExtra(EXTRA_COMPETITION);
         int matchId = getIntent().getIntExtra(EXTRA_MATCH_ID, 0);
         Team team = Team.fromName(getIntent().getStringExtra(EXTRA_TEAM));
         String scouterName = getIntent().getStringExtra(EXTRA_SCOUTER_NAME);
@@ -81,11 +79,11 @@ public class ScoutActivity extends AppCompatActivity {
                     viewModel.restoreFrom(saved);
                 } else if (team != null) {
                     initialized = true;
-                    viewModel.initialize(competition, matchId, team, position, scouterName);
+                    viewModel.initialize(matchId, team, position, scouterName);
                 }
             } else if (team != null) {
                 initialized = true;
-                viewModel.initialize(competition, matchId, team, position, scouterName);
+                viewModel.initialize(matchId, team, position, scouterName);
             }
         }
 
@@ -139,8 +137,8 @@ public class ScoutActivity extends AppCompatActivity {
                 StartStageView view = new StartStageView(this, container, state.teamLabel(),
                         state.team != null ? state.team.dotColor : 0xFF9E9E9E, state.matchId,
                         state.positionLabel, viewModel.formatClock(), state.scouterName,
-                        state.preloadCount, state.onField, new StartStageView.Callbacks() {
-                    @Override public void onPreload(int count) { viewModel.setPreloadCount(count); }
+                        state.preload, state.onField, new StartStageView.Callbacks() {
+                    @Override public void onPreload(boolean v) { viewModel.setPreload(v); }
                     @Override public void onOnField(boolean onField) { viewModel.setOnField(onField); }
                     @Override public void onPlay() { viewModel.onPlayFromStart(); }
                     @Override public void onNotOnFieldConfirmed() { viewModel.skipToSummaryNotOnField(); }

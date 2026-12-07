@@ -9,7 +9,9 @@ import com.example.scoutingapp.data.config.Team;
  * back through LiveData to trigger observers. Simpler than reimplementing structural copy().
  */
 public class ScoutUiState {
-    public String competition = "";
+    /** Unique id for this scouted match, made when the match starts. It becomes the
+     *  database row's primary key, so a retried upload can never add a second row. */
+    public String recordId = "";
     public int matchId = 0;
     public Team team = null;
     public String scouterName = "";
@@ -21,8 +23,8 @@ public class ScoutUiState {
     public int elapsedSec = 0;
 
     // Start screen. Both stay null until the scout picks them.
-    /** FUEL preloaded in the robot, 0-10. */
-    public Integer preloadCount = null;
+    /** Robot started with FUEL preloaded (Yes/No, as in the current app). */
+    public Boolean preload = null;
     public Boolean onField = null;
 
     // AUTO results (end-of-AUTO overlay). Booleans stay null until the scout answers.
@@ -118,7 +120,7 @@ public class ScoutUiState {
     /** Shallow copy - used when the ViewModel needs to hand out a fresh snapshot. */
     public ScoutUiState copy() {
         ScoutUiState s = new ScoutUiState();
-        s.competition = competition;
+        s.recordId = recordId;
         s.matchId = matchId;
         s.team = team;
         s.scouterName = scouterName;
@@ -133,7 +135,7 @@ public class ScoutUiState {
         s.autoExtraFuel = autoExtraFuel;
         s.autoMalfunction = autoMalfunction;
         s.autoOverStartEpochMs = autoOverStartEpochMs;
-        s.preloadCount = preloadCount;
+        s.preload = preload;
         s.onField = onField;
         s.teleopFuelScored = teleopFuelScored;
         s.teleopFuelMissed = teleopFuelMissed;

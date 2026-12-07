@@ -65,6 +65,7 @@ public class MatchStateStore {
             SavedMatchState saved = gson.fromJson(json, SavedMatchState.class);
             if (saved == null || Team.fromName(saved.teamName) == null) return null;
             if (saved.formatVersion < SavedMatchState.CURRENT_FORMAT) return null;
+            if (saved.recordId == null || saved.recordId.isEmpty()) return null;
             return saved;
         } catch (Exception e) {
             return null;

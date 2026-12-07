@@ -14,7 +14,6 @@ import com.example.scoutingapp.data.scout.MatchStateStore;
 import com.example.scoutingapp.data.scout.PendingUploadStore;
 import com.example.scoutingapp.data.scout.SavedMatchState;
 import com.example.scoutingapp.data.scout.ScoutedMatchHistory;
-import com.example.scoutingapp.data.supabase.PostgrestClient;
 import com.example.scoutingapp.sync.SyncManager;
 import com.example.scoutingapp.util.AppExecutors;
 
@@ -28,7 +27,6 @@ public class ScoutViewModel extends ViewModel {
 
     public interface OnSuccess { void run(); }
 
-    private final PostgrestClient postgrest = new PostgrestClient();
     private final MatchStateStore matchStateStore;
 
     private final MutableLiveData<ScoutUiState> _uiState = new MutableLiveData<>(new ScoutUiState());
@@ -61,7 +59,7 @@ public class ScoutViewModel extends ViewModel {
 
     // ── Init ──────────────────────────────────────────────────────────────────
 
-    public void initialize(String competition, int matchId, Team team, String positionLabel, String scouterName) {
+    public void initialize(int matchId, Team team, String positionLabel, String scouterName) {
         if (initialized) return;
         initialized = true;
 
@@ -69,7 +67,7 @@ public class ScoutViewModel extends ViewModel {
         cancelPeriodicSave();
 
         ScoutUiState s = new ScoutUiState();
-        s.competition = competition;
+        s.recordId = UUID.randomUUID().toString();
         s.matchId = matchId;
         s.team = team;
         s.positionLabel = positionLabel;
@@ -110,7 +108,7 @@ public class ScoutViewModel extends ViewModel {
         }
 
         ScoutUiState s = new ScoutUiState();
-        s.competition = saved.competition;
+        s.recordId = saved.recordId;
         s.matchId = saved.matchId;
         s.team = Team.fromName(saved.teamName);
         s.scouterName = saved.scouterName != null ? saved.scouterName : "";
@@ -125,7 +123,7 @@ public class ScoutViewModel extends ViewModel {
         s.autoExtraFuel = saved.autoExtraFuel;
         s.autoMalfunction = saved.autoMalfunction;
         s.autoOverStartEpochMs = autoOverStart;
-        s.preloadCount = saved.preloadCount;
+        s.preload = saved.preload;
         s.onField = saved.onField;
         s.teleopFuelScored = Math.max(0, saved.teleopFuelScored);
         s.teleopFuelMissed = Math.max(0, saved.teleopFuelMissed);
@@ -167,8 +165,8 @@ public class ScoutViewModel extends ViewModel {
 
     // ── Start screen ──────────────────────────────────────────────────────────
 
-    public void setPreloadCount(int count) {
-        update(s -> s.preloadCount = Math.max(0, Math.min(10, count)));
+    public void setPreload(boolean v) {
+        update(s -> s.preload = v);
         AppExecutors.runBackground(this::saveSnapshotBlocking);
     }
 
@@ -180,7 +178,7 @@ public class ScoutViewModel extends ViewModel {
     /** ▶ on the Start screen: only when the preload is picked and the robot is on the field. */
     public void onPlayFromStart() {
         ScoutUiState cur = state();
-        if (cur.stage != ScoutStage.Start || cur.preloadCount == null || !Boolean.TRUE.equals(cur.onField)) return;
+        if (cur.stage != ScoutStage.Start || cur.preload == null || !Boolean.TRUE.equals(cur.onField)) return;
         update(s -> s.stage = ScoutStage.Auto);
         startClock();
     }
@@ -456,7 +454,7 @@ public class ScoutViewModel extends ViewModel {
     private void saveSnapshotBlocking() {
         ScoutUiState s = state();
         SavedMatchState saved = new SavedMatchState(
-                s.competition, s.matchId, s.team != null ? s.team.name() : null, s.positionLabel, s.scouterName,
+                s.recordId, s.matchId, s.team != null ? s.team.name() : null, s.positionLabel, s.scouterName,
                 s.elapsedSec, System.currentTimeMillis(), s.isClockRunning,
                 s.stage.name()
         );
@@ -466,7 +464,7 @@ public class ScoutViewModel extends ViewModel {
         saved.autoExtraFuel = s.autoExtraFuel;
         saved.autoMalfunction = s.autoMalfunction;
         saved.autoOverStartEpochMs = s.autoOverStartEpochMs;
-        saved.preloadCount = s.preloadCount;
+        saved.preload = s.preload;
         saved.onField = s.onField;
         saved.teleopFuelScored = s.teleopFuelScored;
         saved.teleopFuelMissed = s.teleopFuelMissed;
@@ -509,10 +507,7 @@ public class ScoutViewModel extends ViewModel {
 
         AppExecutors.runBackground(() -> {
             ScoutUiState s = state();
-            // BUILT has no driver-station slots; until step 9 replaces this field, send the alliance.
-            String positionStr = s.deviceAlliance != null ? s.deviceAlliance.name().toLowerCase() : "";
-
-            ScoutDataPayload payload = ScoutDataPayload.from(s, positionStr);
+            ScoutDataPayload payload = ScoutDataPayload.from(s, System.currentTimeMillis());
             String tableName = UPLOAD_TABLE;
 
             // Offline-first: the match is queued to disk before anything else, so it is never
@@ -520,12 +515,12 @@ public class ScoutViewModel extends ViewModel {
             // SyncManager then makes a best-effort immediate upload attempt and keeps retrying
             // automatically (once Wi-Fi is available) until it succeeds.
             try {
+                // The queue id is the record id, so submitting the same match twice (e.g. a
+                // double tap) keeps one queued copy, and the database keeps one row.
                 PendingUploadStore.PendingUpload upload = new PendingUploadStore.PendingUpload(
-                        UUID.randomUUID().toString(),
-                        s.competition,
+                        payload.recordId,
                         tableName,
                         payload.matchNumber,
-                        positionStr,
                         payload.toJson().toString(),
                         System.currentTimeMillis());
                 PendingUploadStore.add(upload);

@@ -83,8 +83,10 @@ public final class SyncManager {
     }
 
     /**
-     * Attempts to upload every queued match, in submission order, stopping at the first
-     * failure (treated as "connection dropped / never had one"). Safe to call often and
+     * Attempts to upload every queued match, in submission order. A network or server
+     * failure stops the run (treated as "connection dropped / never had one"); a row the
+     * database rejects is skipped but stays queued. A row that was already uploaded counts
+     * as uploaded (see PostgrestClient.insert). Safe to call often and
      * opportunistically - a no-op if a flush is already running or the queue is empty.
      * callback (may be null) is delivered on the main thread.
      */
@@ -110,6 +112,11 @@ public final class SyncManager {
                     client.insert(item.tableName, new JSONObject(item.payloadJson));
                     PendingUploadStore.removeById(item.id);
                     uploaded++;
+                } catch (PostgrestClient.RowRejectedException e) {
+                    // The database refused this one row. Keep it queued (never lose a match)
+                    // but carry on, so it can't block every match queued behind it.
+                    lastError = e.getMessage();
+                    Log.e(TAG, "Row rejected for match " + item.matchNumber + " (" + item.id + "), kept in queue: " + e.getMessage());
                 } catch (Exception e) {
                     lastError = e.getMessage();
                     Log.w(TAG, "Upload failed for match " + item.matchNumber + ": " + e.getMessage());

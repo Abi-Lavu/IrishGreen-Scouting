@@ -27,7 +27,10 @@ import java.util.List;
 public final class PendingUploadStore {
 
     private static final String PREFS_NAME = "pending_uploads";
-    private static final String KEY_ITEMS = "items";
+    /** "items" held REBUILT-era / pre-step-9 rows that no longer match the table; they are
+     *  thrown away on first start (Abi's call: they were only emulator test matches). */
+    private static final String KEY_ITEMS = "items_v2";
+    private static final String KEY_OLD_ITEMS = "items";
 
     private static final Gson gson = new Gson();
     private static final Type LIST_TYPE = new TypeToken<List<PendingUpload>>() {}.getType();
@@ -43,6 +46,7 @@ public final class PendingUploadStore {
         if (prefs != null) return; // already initialized
         prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         items.clear();
+        if (prefs.contains(KEY_OLD_ITEMS)) prefs.edit().remove(KEY_OLD_ITEMS).apply();
         String json = prefs.getString(KEY_ITEMS, null);
         if (json != null) {
             try {
@@ -61,7 +65,11 @@ public final class PendingUploadStore {
         countLiveData.postValue(items.size());
     }
 
+    /** Adds a row unless one with the same id (record id) is already queued. */
     public static synchronized void add(PendingUpload item) {
+        for (PendingUpload existing : items) {
+            if (existing.id.equals(item.id)) return;
+        }
         items.add(item);
         persist();
     }
@@ -88,14 +96,12 @@ public final class PendingUploadStore {
         return countLiveData;
     }
 
-    /** One row queued for upload: the exact PostgREST insert body plus enough metadata to
-     *  route it and to keep local "already scouted" checks correct while it's in flight. */
+    /** One row queued for upload: the exact PostgREST insert body plus the table it goes to.
+     *  id is the row's record_id. */
     public static final class PendingUpload {
         public String id;
-        public String competitionKey;
         public String tableName;
         public int matchNumber;
-        public String scoutingPosition;
         public String payloadJson;
         public long createdAtEpochMs;
 
@@ -103,13 +109,11 @@ public final class PendingUploadStore {
             // no-arg constructor for Gson deserialization
         }
 
-        public PendingUpload(String id, String competitionKey, String tableName, int matchNumber,
-                              String scoutingPosition, String payloadJson, long createdAtEpochMs) {
+        public PendingUpload(String id, String tableName, int matchNumber,
+                              String payloadJson, long createdAtEpochMs) {
             this.id = id;
-            this.competitionKey = competitionKey;
             this.tableName = tableName;
             this.matchNumber = matchNumber;
-            this.scoutingPosition = scoutingPosition;
             this.payloadJson = payloadJson;
             this.createdAtEpochMs = createdAtEpochMs;
         }

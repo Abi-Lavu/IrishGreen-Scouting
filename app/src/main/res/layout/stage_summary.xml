@@ -181,7 +181,7 @@
 
                 <TextView
                     style="@style/SummarySectionTitle"
-                    android:text="ALLIANCE FUEL SCORE" />
+                    android:text="ALLIANCE FUEL SCORED" />
 
                 <LinearLayout style="@style/SummaryCard">
 
@@ -210,7 +210,7 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="number"
                                     android:maxLength="4"
-                                    android:hint="Enter score"
+                                    android:hint="FUEL count"
                                     android:textColor="@color/text" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
@@ -235,7 +235,7 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="number"
                                     android:maxLength="4"
-                                    android:hint="Enter score"
+                                    android:hint="FUEL count"
                                     android:textColor="@color/text" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>

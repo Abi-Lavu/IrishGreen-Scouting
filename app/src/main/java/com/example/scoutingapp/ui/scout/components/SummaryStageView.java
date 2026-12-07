@@ -166,7 +166,7 @@ public class SummaryStageView {
 
         setTextIfDifferent(etAutoFuel, s.allianceAutoFuel);
         setTextIfDifferent(etTeleopFuel, s.allianceTeleopFuel);
-        tvFuelTotal.setText((parseIntOrZero(s.allianceAutoFuel) + parseIntOrZero(s.allianceTeleopFuel)) + " pts");
+        tvFuelTotal.setText((parseIntOrZero(s.allianceAutoFuel) + parseIntOrZero(s.allianceTeleopFuel)) + " FUEL");
         tvFuelTotal.setTextColor(allianceLight);
         tvFuelHint.setVisibility(s.allianceFuelFilled() ? View.GONE : View.VISIBLE);
 

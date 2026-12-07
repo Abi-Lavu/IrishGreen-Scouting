@@ -186,7 +186,6 @@ public class HomeActivity extends AppCompatActivity {
         intent.putExtra(ScoutActivity.EXTRA_TEAM, saved.teamName);
         intent.putExtra(ScoutActivity.EXTRA_SCOUTER_NAME, saved.scouterName);
         intent.putExtra(ScoutActivity.EXTRA_POSITION, saved.positionLabel);
-        intent.putExtra(ScoutActivity.EXTRA_COMPETITION, saved.competition);
         intent.putExtra(ScoutActivity.EXTRA_RESUME, true);
         startActivity(intent);
     }

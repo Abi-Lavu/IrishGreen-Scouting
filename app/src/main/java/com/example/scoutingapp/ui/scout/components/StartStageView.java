@@ -3,11 +3,9 @@ package com.example.scoutingapp.ui.scout.components;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -15,14 +13,14 @@ import androidx.appcompat.app.AlertDialog;
 import com.example.scoutingapp.R;
 
 /**
- * Start screen: FUEL preload (0-10) and On Field (Yes/No). Nothing is picked at first.
+ * Start screen: Fuel Preload and On Field, both Yes/No as in the current app. Nothing is picked at first.
  * ▶ starts the AUTO clock once both are answered and the robot is on the field. If On Field is
  * No, ▶ is hidden and "Robot not on field: go to summary" appears instead, behind a warning.
  */
 public class StartStageView {
 
     public interface Callbacks {
-        void onPreload(int count);
+        void onPreload(boolean preload);
         void onOnField(boolean onField);
         void onPlay();
         void onNotOnFieldConfirmed();
@@ -36,7 +34,7 @@ public class StartStageView {
 
     public StartStageView(Context context, ViewGroup container, String teamLabel, int teamDotColor, int matchId,
                            String positionLabel, String clockText, String scouterName,
-                           Integer preloadCount, Boolean onField, Callbacks cb) {
+                           Boolean preload, Boolean onField, Callbacks cb) {
         this.context = context;
         this.root = LayoutInflater.from(context).inflate(R.layout.stage_start, container, false);
 
@@ -60,7 +58,7 @@ public class StartStageView {
         ((TextView) root.findViewById(R.id.tv_clock)).setText(clockText);
 
         boolean notOnField = Boolean.FALSE.equals(onField);
-        boolean ready = preloadCount != null && Boolean.TRUE.equals(onField);
+        boolean ready = preload != null && Boolean.TRUE.equals(onField);
 
         // ▶ : hidden when the robot isn't on the field, grey until everything is answered.
         TextView btnPlay = root.findViewById(R.id.btn_play);
@@ -69,31 +67,19 @@ public class StartStageView {
         btnPlay.setBackground(rounded(ready ? ACCENT : GRAY, 8));
         btnPlay.setOnClickListener(v -> {
             if (ready) cb.onPlay();
-            else showMissing(preloadCount == null);
+            else showMissing(preload == null);
         });
 
-        // Preload chips 0..10
-        View preloadGroup = root.findViewById(R.id.group_preload);
-        preloadGroup.setAlpha(notOnField ? 0.35f : 1f);
-        LinearLayout chips = root.findViewById(R.id.preload_chips);
-        float density = context.getResources().getDisplayMetrics().density;
-        for (int n = 0; n <= 10; n++) {
-            final int count = n;
-            boolean selected = preloadCount != null && preloadCount == n;
-            TextView chip = new TextView(context);
-            chip.setText(String.valueOf(n));
-            chip.setGravity(Gravity.CENTER);
-            chip.setTextSize(16);
-            chip.setTypeface(null, android.graphics.Typeface.BOLD);
-            chip.setTextColor(selected ? Color.BLACK : Color.WHITE);
-            chip.setBackground(rounded(selected ? ACCENT : GRAY, 8));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.round(56 * density),
-                    LinearLayout.LayoutParams.MATCH_PARENT);
-            if (n > 0) lp.setMarginStart(Math.round(8 * density));
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> cb.onPreload(count));
-            chips.addView(chip);
-        }
+        // Fuel Preload Yes/No (greyed out when the robot isn't on the field)
+        View selectorPreload = root.findViewById(R.id.selector_preload);
+        selectorPreload.setAlpha(notOnField ? 0.35f : 1f);
+        ((TextView) selectorPreload.findViewById(R.id.selector_label)).setText("Fuel Preload");
+        TextView preloadYes = selectorPreload.findViewById(R.id.btn_yes);
+        TextView preloadNo = selectorPreload.findViewById(R.id.btn_no);
+        styleOption(preloadYes, Boolean.TRUE.equals(preload));
+        styleOption(preloadNo, Boolean.FALSE.equals(preload));
+        preloadYes.setOnClickListener(v -> cb.onPreload(true));
+        preloadNo.setOnClickListener(v -> cb.onPreload(false));
 
         // On Field Yes/No
         View selectorOnField = root.findViewById(R.id.selector_on_field);
@@ -125,7 +111,7 @@ public class StartStageView {
         new AlertDialog.Builder(context)
                 .setTitle("Selection Required")
                 .setMessage(preloadMissing
-                        ? "Please pick the FUEL Preload and On Field before starting the match."
+                        ? "Please pick Fuel Preload and On Field before starting the match."
                         : "Please pick On Field before starting the match.")
                 .setPositiveButton("OK", null)
                 .show();

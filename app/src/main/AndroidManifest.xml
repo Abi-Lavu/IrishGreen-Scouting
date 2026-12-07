@@ -1,24 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Uploads to the BUILT Supabase project, and waiting for Wi-Fi before trying. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
+    <!-- allowBackup is off so a reset or replacement tablet never restores another tablet's
+         half-scouted match or upload queue from a Google backup. -->
     <application
         android:name=".ScoutingApplication"
-        android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ScoutingApp">
 
+        <!-- Launcher entry; immediately opens HomeActivity. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:theme="@style/Theme.ScoutingApp">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -27,21 +28,17 @@
 
         <activity
             android:name=".ui.home.HomeActivity"
-            android:exported="false"
-            android:label="@string/app_name"
-            android:theme="@style/Theme.ScoutingApp" />
+            android:exported="false" />
 
         <activity
             android:name=".ui.home.ManualScoutActivity"
             android:exported="false"
-            android:label="Scout a match"
-            android:theme="@style/Theme.ScoutingApp" />
+            android:label="Scout a match" />
 
         <activity
             android:name=".ui.scout.ScoutActivity"
             android:exported="false"
-            android:label="Scout"
-            android:theme="@style/Theme.ScoutingApp" />
+            android:label="Scout" />
 
     </application>
 
